@@ -111,8 +111,3 @@ int hm_remove(hashmap *h, const char *key)
     
     return -1;
 }
-
-
-
-
-
