@@ -3,8 +3,12 @@
 
 int main(void){
     
-    hashmap *h= hm_create();
-    
+    hashmap *h = hm_create();
+    if (h == NULL) {
+        fprintf(stderr, "failed to create hashmap\n");
+        return 1;
+    }
+
     hm_put(h, "cat", 3);
     hm_put(h, "dog", 7);
     hm_put(h, "bird", 42);
