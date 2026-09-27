@@ -1,5 +1,13 @@
 # OpenHash Codebase: Educational Bug Breakdown
- 
+
+> **Historical note:** This document analyzes the original pre-fix code and is
+> kept for reference. Its suggested snippets are incomplete and superseded by
+> the current implementation in `hashmap.c` and `tests/test_hashmap.c`
+> (bounded probing, tombstone-aware load factor and resizing, `NULL` guards,
+> and portable hash types). In particular, the `count >= capacity` guard in
+> Bug 1 ignores tombstones and does not prevent loops when no `SLOT_EMPTY`
+> slot remains.
+
  This document provides a detailed breakdown of four critical bugs identified in the `openhash` C codebase. For each bug, we analyze the exact affected code segment, explain the underlying C concepts and why the code fails, and provide a corrected snippet.
  
  ---

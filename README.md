@@ -14,10 +14,11 @@ Open addressing with linear probing.
   cache-friendly, since probed slots are adjacent in memory.
 - **Three slot states** — empty, occupied, tombstone. Tombstones mark
   deleted entries so a deletion doesn't break the probe chain that later
-  lookups depend on. Insertion reuses the first tombstone it passes.
-- **Load-factor resizing** — when occupied plus tombstone slots reach 75%
-  of capacity, the table doubles and all live entries are rehashed
-  (clearing tombstones).
+  lookups depend on. Insertion probes past tombstones to check for an
+  existing key, then reuses the first tombstone it saw if the key is new.
+- **Load-factor resizing** — when inserting a new key would bring occupied
+  plus tombstone slots to at least 75% of capacity, the table doubles and
+  all live entries are rehashed (clearing tombstones).
 - **String keys, owned by the map.** Keys are copied on insert and freed
   on removal, so callers keep ownership of their own strings.
 - **FNV-1a** for hashing (64-bit constants via `<stdint.h>`).

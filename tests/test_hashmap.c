@@ -161,7 +161,7 @@ static void test_resize_and_tombstone_heavy_lookups(void)
     }
     assert(hm_get(h, "definitely-missing", &value) == -1);
 
-    // Inserting again should trigger a rehash that clears tombstones.
+    // Reinserting the removed keys reuses their tombstones.
     for (int i = 0; i < N; i += 2) {
         assert(hm_put(h, keys[i], i * 3 + 2) == 0);
     }
@@ -172,6 +172,40 @@ static void test_resize_and_tombstone_heavy_lookups(void)
         int expected = (i % 2 == 0) ? i * 3 + 2 : i * 3 + 1;
         assert(hm_get(h, keys[i], &value) == 0 && value == expected);
     }
+
+    hm_free(h);
+}
+
+static void test_resize_clears_tombstones(void)
+{
+    hashmap *h = hm_create();
+    assert(h != NULL);
+
+    enum { N = 11 };
+    static char keys[N][32];
+    int value = -1;
+
+    // 11 occupied slots fit in the initial capacity of 16 without resizing.
+    for (int i = 0; i < N; i++) {
+        snprintf(keys[i], sizeof(keys[i]), "key-%d", i);
+        assert(hm_put(h, keys[i], i) == 0);
+    }
+    assert(h->capacity == 16);
+    assert(h->count == N);
+
+    // Leave one tombstone; the next new key should trigger a resize.
+    assert(hm_remove(h, keys[0]) == 0);
+    assert(h->tombstones == 1);
+
+    assert(hm_put(h, "fresh", 99) == 0);
+    assert(h->capacity == 32);
+    assert(h->tombstones == 0);
+
+    for (int i = 1; i < N; i++) {
+        assert(hm_get(h, keys[i], &value) == 0 && value == i);
+    }
+    assert(hm_get(h, keys[0], &value) == -1);
+    assert(hm_get(h, "fresh", &value) == 0 && value == 99);
 
     hm_free(h);
 }
@@ -199,6 +233,7 @@ int main(void)
     test_remove_and_reinsert();
     test_tombstone_update_does_not_duplicate();
     test_resize_and_tombstone_heavy_lookups();
+    test_resize_clears_tombstones();
     test_null_arguments();
     puts("all tests passed");
     return 0;
