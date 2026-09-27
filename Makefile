@@ -1,23 +1,40 @@
-CC = gcc
-CFLAGS = -std=c11 -Wall -Wextra -g -D_POSIX_C_SOURCE=200809L
-TARGET = test
+CC ?= gcc
+CFLAGS ?= -std=c11 -Wall -Wextra -g
+TARGET = openhash
+TEST_TARGET = test_hashmap
 OBJS = hashmap.o main.o
+TEST_OBJS = hashmap.o tests/test_hashmap.o
 
 all: $(TARGET)
 
 $(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
 
 hashmap.o: hashmap.c hashmap.h
-	$(CC) $(CFLAGS) -c hashmap.c
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 main.o: main.c hashmap.h
-	$(CC) $(CFLAGS) -c main.c
+	$(CC) $(CFLAGS) -c -o $@ $<
 
-memcheck: $(TARGET)
-	valgrind --leak-check=full ./$(TARGET)
+tests/test_hashmap.o: tests/test_hashmap.c hashmap.h
+	$(CC) $(CFLAGS) -I. -c -o $@ $<
+
+$(TEST_TARGET): $(TEST_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
+
+test: $(TEST_TARGET)
+	./$(TEST_TARGET)
+
+memcheck: $(TEST_TARGET)
+	valgrind --leak-check=full --error-exitcode=1 ./$(TEST_TARGET)
+
+sanitize:
+	$(MAKE) clean
+	$(MAKE) CFLAGS="-std=c11 -Wall -Wextra -g -fsanitize=address,undefined" \
+		LDFLAGS="-fsanitize=address,undefined" test
+	$(MAKE) clean
 
 clean:
-	rm -f $(TARGET) $(OBJS)
+	rm -f $(TARGET) $(OBJS) $(TEST_TARGET) $(TEST_OBJS)
 
-.PHONY: all memcheck clean
+.PHONY: all test memcheck sanitize clean
