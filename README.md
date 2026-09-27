@@ -14,10 +14,13 @@ Open addressing with linear probing.
   cache-friendly, since probed slots are adjacent in memory.
 - **Three slot states** — empty, occupied, tombstone. Tombstones mark
   deleted entries so a deletion doesn't break the probe chain that later
-  lookups depend on.
+  lookups depend on. Insertion reuses the first tombstone it passes.
+- **Load-factor resizing** — when occupied plus tombstone slots reach 75%
+  of capacity, the table doubles and all live entries are rehashed
+  (clearing tombstones).
 - **String keys, owned by the map.** Keys are copied on insert and freed
   on removal, so callers keep ownership of their own strings.
-- **FNV-1a** for hashing.
+- **FNV-1a** for hashing (64-bit constants via `<stdint.h>`).
 
 ## API
 
@@ -29,15 +32,18 @@ int      hm_get(hashmap *h, const char *key, int *out_value);
 int      hm_remove(hashmap *h, const char *key);
 ```
 
-## Building
+## Building and testing
 
 ```sh
-make all
+make all       # builds the demo binary (./openhash)
+make test      # builds and runs the unit tests
+make memcheck  # runs tests under valgrind
+make sanitize  # runs tests under ASan/UBSan
 ```
 
 ## Roadmap
 
 - [x] Core create / free
 - [x] put / get / remove
-- [ ] Load-factor–triggered resize (rehash into a larger table)
-- [ ] Test suite + valgrind-clean
+- [x] Load-factor–triggered resize (rehash into a larger table)
+- [x] Test suite + valgrind-clean
