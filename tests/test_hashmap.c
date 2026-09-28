@@ -210,6 +210,40 @@ static void test_resize_clears_tombstones(void)
     hm_free(h);
 }
 
+static void test_tombstone_reuse_at_threshold_does_not_resize(void)
+{
+    hashmap *h = hm_create();
+    assert(h != NULL);
+
+    enum { N = 11 };
+    static char keys[N][32];
+    int value = -1;
+
+    for (int i = 0; i < N; i++) {
+        snprintf(keys[i], sizeof(keys[i]), "reuse-%d", i);
+        assert(hm_put(h, keys[i], i * 10 + 1) == 0);
+    }
+    assert(h->capacity == 16);
+    assert(h->count == N);
+    assert(h->tombstones == 0);
+
+    assert(hm_remove(h, keys[0]) == 0);
+    assert(h->count == 10);
+    assert(h->tombstones == 1);
+
+    assert(hm_put(h, keys[0], 999) == 0);
+    assert(h->capacity == 16);
+    assert(h->count == N);
+    assert(h->tombstones == 0);
+    assert(hm_get(h, keys[0], &value) == 0 && value == 999);
+
+    for (int i = 1; i < N; i++) {
+        assert(hm_get(h, keys[i], &value) == 0 && value == i * 10 + 1);
+    }
+
+    hm_free(h);
+}
+
 static void test_key_ownership_and_empty_key(void)
 {
     hashmap *h = hm_create();
@@ -256,6 +290,7 @@ int main(void)
     test_tombstone_update_does_not_duplicate();
     test_resize_and_tombstone_heavy_lookups();
     test_resize_clears_tombstones();
+    test_tombstone_reuse_at_threshold_does_not_resize();
     test_key_ownership_and_empty_key();
     test_null_arguments();
     puts("all tests passed");

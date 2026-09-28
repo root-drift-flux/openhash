@@ -142,8 +142,11 @@ int hm_put(hashmap *h, const char *key, int value)
     }
 
     // Grow when occupied + tombstones would reach 75% of capacity.
+    // Reusing a tombstone leaves that total unchanged.
     size_t used = h->count + h->tombstones;
-    if (used >= h->capacity - h->capacity / 4 - 1) {
+    int reuses_tombstone = result.index < h->capacity &&
+        h->slots[result.index].state == SLOT_TOMBSTONE;
+    if (!reuses_tombstone && used >= h->capacity - h->capacity / 4 - 1) {
         if (h->capacity > SIZE_MAX / 2) {
             return -1;
         }
