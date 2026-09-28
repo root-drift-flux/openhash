@@ -21,7 +21,9 @@ Open addressing with linear probing.
   all live entries are rehashed (clearing tombstones).
 - **String keys, owned by the map.** Keys are copied on insert and freed
   on removal, so callers keep ownership of their own strings.
-- **FNV-1a** for hashing (64-bit constants via `<stdint.h>`).
+- **FNV-1a** 64-bit hashing with portable constants from `<stdint.h>`.
+- **Standard C11, no POSIX extensions.** Key copying and resizing use only
+  the ISO C standard library; capacity growth is checked for overflow.
 
 ## API
 

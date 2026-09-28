@@ -1,10 +1,19 @@
-#define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "hashmap.h"
 
 #define INITIAL_CAPACITY 16
+
+static char *key_copy(const char *key)
+{
+    size_t length = strlen(key) + 1;
+    char *copy = malloc(length);
+    if (copy != NULL) {
+        memcpy(copy, key, length);
+    }
+    return copy;
+}
 
 static uint64_t hash_key(const char *key)
 {
@@ -55,6 +64,10 @@ static probe_result probe(const hashmap *h, const char *key, uint64_t hash)
 
 static int hm_resize(hashmap *h, size_t new_capacity)
 {
+    if (new_capacity <= h->capacity || new_capacity > SIZE_MAX / sizeof(slot)) {
+        return -1;
+    }
+
     slot *new_slots = calloc(new_capacity, sizeof(slot));
     if (new_slots == NULL) {
         return -1;
@@ -128,8 +141,12 @@ int hm_put(hashmap *h, const char *key, int value)
         return 0;
     }
 
-    // Grow when occupied + tombstones would exceed 75% of capacity.
-    if ((h->count + h->tombstones + 1) * 4 >= h->capacity * 3) {
+    // Grow when occupied + tombstones would reach 75% of capacity.
+    size_t used = h->count + h->tombstones;
+    if (used >= h->capacity - h->capacity / 4 - 1) {
+        if (h->capacity > SIZE_MAX / 2) {
+            return -1;
+        }
         if (hm_resize(h, h->capacity * 2) != 0) {
             return -1;
         }
@@ -144,7 +161,7 @@ int hm_put(hashmap *h, const char *key, int value)
         return -1;
     }
 
-    char *copy = strdup(key);
+    char *copy = key_copy(key);
     if (copy == NULL) {
         return -1;
     }

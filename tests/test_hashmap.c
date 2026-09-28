@@ -210,6 +210,28 @@ static void test_resize_clears_tombstones(void)
     hm_free(h);
 }
 
+static void test_key_ownership_and_empty_key(void)
+{
+    hashmap *h = hm_create();
+    assert(h != NULL);
+
+    char key[16] = "mutable";
+    int value = 0;
+
+    assert(hm_put(h, key, -5) == 0);
+    strcpy(key, "changed");
+    assert(hm_get(h, "mutable", &value) == 0 && value == -5);
+    assert(hm_get(h, "changed", &value) == -1);
+
+    assert(hm_put(h, "", 7) == 0);
+    assert(hm_get(h, "", &value) == 0 && value == 7);
+    assert(hm_put(h, "", -8) == 0);
+    assert(hm_get(h, "", &value) == 0 && value == -8);
+    assert(h->count == 2);
+
+    hm_free(h);
+}
+
 static void test_null_arguments(void)
 {
     hashmap *h = hm_create();
@@ -234,6 +256,7 @@ int main(void)
     test_tombstone_update_does_not_duplicate();
     test_resize_and_tombstone_heavy_lookups();
     test_resize_clears_tombstones();
+    test_key_ownership_and_empty_key();
     test_null_arguments();
     puts("all tests passed");
     return 0;

@@ -1,5 +1,5 @@
 CC ?= gcc
-CFLAGS ?= -std=c11 -Wall -Wextra -g
+CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -g
 TARGET = openhash
 TEST_TARGET = test_hashmap
 OBJS = hashmap.o main.o
@@ -30,7 +30,7 @@ memcheck: $(TEST_TARGET)
 
 sanitize:
 	$(MAKE) clean
-	$(MAKE) CFLAGS="-std=c11 -Wall -Wextra -g -fsanitize=address,undefined" \
+	$(MAKE) CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -g -fsanitize=address,undefined" \
 		LDFLAGS="-fsanitize=address,undefined" test
 	$(MAKE) clean
 
