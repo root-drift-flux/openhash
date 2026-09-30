@@ -1,32 +1,51 @@
 CC ?= gcc
+AR ?= ar
 CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -g
+CPPFLAGS ?=
+LDFLAGS ?=
+LDLIBS ?=
+
 TARGET = openhash
-TEST_TARGET = test_hashmap
-OBJS = hashmap.o main.o
-TEST_OBJS = hashmap.o tests/test_hashmap.o
+LIB_TARGET = libopenhash.a
+LIB_OBJS = hashmap.o
+TEST_TARGETS = test_hashmap test_hashmap_api
 
-all: $(TARGET)
+all: $(LIB_TARGET) $(TARGET)
 
-$(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
+$(LIB_TARGET): $(LIB_OBJS)
+	$(AR) rcs $@ $^
 
-hashmap.o: hashmap.c hashmap.h
-	$(CC) $(CFLAGS) -c -o $@ $<
+$(TARGET): main.o $(LIB_TARGET)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ main.o $(LIB_TARGET) $(LDLIBS)
+
+hashmap.o: hashmap.c hashmap.h hashmap_internal.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 main.o: main.c hashmap.h
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-tests/test_hashmap.o: tests/test_hashmap.c hashmap.h
-	$(CC) $(CFLAGS) -I. -c -o $@ $<
+tests/hashmap_test.o: hashmap.c hashmap.h hashmap_internal.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DOPENHASH_TESTING -I. -c -o $@ $<
 
-$(TEST_TARGET): $(TEST_OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
+tests/test_hashmap.o: tests/test_hashmap.c hashmap.h hashmap_internal.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DOPENHASH_TESTING -I. -c -o $@ $<
 
-test: $(TEST_TARGET)
-	./$(TEST_TARGET)
+tests/test_hashmap_api.o: tests/test_hashmap_api.c hashmap.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I. -c -o $@ $<
 
-memcheck: $(TEST_TARGET)
-	valgrind --leak-check=full --error-exitcode=1 ./$(TEST_TARGET)
+test_hashmap: tests/hashmap_test.o tests/test_hashmap.o
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+test_hashmap_api: $(LIB_TARGET) tests/test_hashmap_api.o
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/test_hashmap_api.o $(LIB_TARGET) $(LDLIBS)
+
+test: $(TEST_TARGETS)
+	./test_hashmap
+	./test_hashmap_api
+
+memcheck: $(TEST_TARGETS)
+	valgrind --leak-check=full --error-exitcode=1 ./test_hashmap
+	valgrind --leak-check=full --error-exitcode=1 ./test_hashmap_api
 
 sanitize:
 	$(MAKE) clean
@@ -35,6 +54,7 @@ sanitize:
 	$(MAKE) clean
 
 clean:
-	rm -f $(TARGET) $(OBJS) $(TEST_TARGET) $(TEST_OBJS)
+	rm -f $(TARGET) $(LIB_TARGET) $(LIB_OBJS) main.o $(TEST_TARGETS) \
+		tests/hashmap_test.o tests/test_hashmap.o tests/test_hashmap_api.o
 
 .PHONY: all test memcheck sanitize clean

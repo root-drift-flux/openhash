@@ -1,0 +1,90 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(openhash VERSION 1.0.0 LANGUAGES C)
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    set(OPENHASH_BUILD_TESTS_DEFAULT ON)
+else()
+    set(OPENHASH_BUILD_TESTS_DEFAULT OFF)
+endif()
+
+option(OPENHASH_BUILD_TESTS "Build the openhash test suite" ${OPENHASH_BUILD_TESTS_DEFAULT})
+
+function(openhash_enable_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
+
+add_library(openhash STATIC hashmap.c)
+add_library(openhash::openhash ALIAS openhash)
+target_compile_features(openhash PUBLIC c_std_11)
+target_include_directories(openhash
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+set_target_properties(openhash PROPERTIES
+    PUBLIC_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/hashmap.h"
+)
+openhash_enable_warnings(openhash)
+
+add_executable(openhash_demo main.c)
+set_target_properties(openhash_demo PROPERTIES OUTPUT_NAME openhash)
+target_compile_features(openhash_demo PRIVATE c_std_11)
+target_link_libraries(openhash_demo PRIVATE openhash)
+openhash_enable_warnings(openhash_demo)
+
+if(OPENHASH_BUILD_TESTS)
+    enable_testing()
+
+    add_executable(test_hashmap tests/test_hashmap.c hashmap.c)
+    target_compile_features(test_hashmap PRIVATE c_std_11)
+    target_compile_definitions(test_hashmap PRIVATE OPENHASH_TESTING)
+    target_include_directories(test_hashmap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    openhash_enable_warnings(test_hashmap)
+    add_test(NAME hashmap_internal COMMAND test_hashmap)
+
+    add_executable(test_hashmap_api tests/test_hashmap_api.c)
+    target_compile_features(test_hashmap_api PRIVATE c_std_11)
+    target_link_libraries(test_hashmap_api PRIVATE openhash)
+    openhash_enable_warnings(test_hashmap_api)
+    add_test(NAME hashmap_api COMMAND test_hashmap_api)
+endif()
+
+install(TARGETS openhash
+    EXPORT openhashTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+
+set(OPENHASH_CMAKE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/openhash")
+
+install(EXPORT openhashTargets
+    FILE openhashTargets.cmake
+    NAMESPACE openhash::
+    DESTINATION ${OPENHASH_CMAKE_INSTALL_DIR}
+)
+
+configure_package_config_file(
+    cmake/openhashConfig.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/openhashConfig.cmake"
+    INSTALL_DESTINATION ${OPENHASH_CMAKE_INSTALL_DIR}
+)
+
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/openhashConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/openhashConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/openhashConfigVersion.cmake"
+    DESTINATION ${OPENHASH_CMAKE_INSTALL_DIR}
+)
