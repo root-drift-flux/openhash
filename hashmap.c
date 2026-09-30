@@ -357,6 +357,19 @@ hm_status hm_reserve(hashmap *h, size_t min_entries)
     return HM_OK;
 }
 
+hm_status hm_compact(hashmap *h)
+{
+    if (h == NULL) {
+        return HM_INVALID_ARGUMENT;
+    }
+
+    if (h->tombstones == 0) {
+        return HM_OK;
+    }
+
+    return hm_resize(h, h->capacity);
+}
+
 hm_status hm_foreach(const hashmap *h, hm_visit_fn visit, void *context)
 {
     if (h == NULL || visit == NULL) {

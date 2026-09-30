@@ -398,6 +398,72 @@ static void test_reserve_capacity(void)
     hm_free(h);
 }
 
+static void test_compact_removes_tombstones(void)
+{
+    enum { N = 11 };
+    hashmap *h = hm_create();
+    assert(h != NULL);
+
+    char keys[N][32];
+    for (int i = 0; i < N; i++) {
+        snprintf(keys[i], sizeof(keys[i]), "compact-%d", i);
+        assert(hm_put(h, keys[i], i * 5 + 1) == HM_OK);
+    }
+    assert(h->capacity == 16);
+    assert(h->count == N);
+    assert(h->tombstones == 0);
+
+    // With no tombstones, compaction is a no-op and does not allocate.
+    hm_test_fail_allocation_after(0);
+    assert(hm_compact(h) == HM_OK);
+    assert(hm_reserve(h, 12) == HM_OUT_OF_MEMORY);
+    hm_test_allow_all_allocations();
+    assert(h->capacity == 16);
+    assert(h->count == N);
+    assert(h->tombstones == 0);
+
+    assert(hm_remove(h, keys[0]) == HM_OK);
+    assert(hm_remove(h, keys[4]) == HM_OK);
+    assert(hm_remove(h, keys[10]) == HM_OK);
+    assert(h->capacity == 16);
+    assert(h->count == 8);
+    assert(h->tombstones == 3);
+
+    // Allocation failure leaves capacity, entries, and tombstones unchanged.
+    hm_test_fail_allocation_after(0);
+    assert(hm_compact(h) == HM_OUT_OF_MEMORY);
+    hm_test_allow_all_allocations();
+    assert(h->capacity == 16);
+    assert(h->count == 8);
+    assert(h->tombstones == 3);
+
+    int value = -1;
+    for (int i = 0; i < N; i++) {
+        hm_status status = hm_get(h, keys[i], &value);
+        if (i == 0 || i == 4 || i == 10) {
+            assert(status == HM_NOT_FOUND);
+        } else {
+            assert(status == HM_OK && value == i * 5 + 1);
+        }
+    }
+
+    assert(hm_compact(h) == HM_OK);
+    assert(h->capacity == 16);
+    assert(h->count == 8);
+    assert(h->tombstones == 0);
+
+    for (int i = 0; i < N; i++) {
+        hm_status status = hm_get(h, keys[i], &value);
+        if (i == 0 || i == 4 || i == 10) {
+            assert(status == HM_NOT_FOUND);
+        } else {
+            assert(status == HM_OK && value == i * 5 + 1);
+        }
+    }
+
+    hm_free(h);
+}
+
 static void test_allocation_failures(void)
 {
     hm_test_allow_all_allocations();
@@ -525,6 +591,7 @@ int main(void)
     test_probe_wraparound();
     test_clear_and_reuse();
     test_reserve_capacity();
+    test_compact_removes_tombstones();
     test_allocation_failures();
     test_null_arguments();
     puts("all tests passed");

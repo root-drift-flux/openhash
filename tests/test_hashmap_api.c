@@ -50,6 +50,7 @@ static void test_public_queries_and_null_arguments(void)
     assert(hm_remove(NULL, "x") == HM_INVALID_ARGUMENT);
     assert(hm_clear(NULL) == HM_INVALID_ARGUMENT);
     assert(hm_reserve(NULL, 10) == HM_INVALID_ARGUMENT);
+    assert(hm_compact(NULL) == HM_INVALID_ARGUMENT);
     assert(hm_foreach(NULL, visit_value, &check) == HM_INVALID_ARGUMENT);
     hm_free(NULL);
 
@@ -60,6 +61,7 @@ static void test_public_queries_and_null_arguments(void)
     assert(hm_get(h, "missing", NULL) == HM_INVALID_ARGUMENT);
     assert(hm_put(h, NULL, 1) == HM_INVALID_ARGUMENT);
     assert(hm_remove(h, NULL) == HM_INVALID_ARGUMENT);
+    assert(hm_compact(h) == HM_OK);
     assert(hm_foreach(h, NULL, &check) == HM_INVALID_ARGUMENT);
     assert(hm_foreach(h, visit_value, &check) == HM_OK);
     assert(check.count == 0);

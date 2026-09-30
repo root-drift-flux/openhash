@@ -11,7 +11,7 @@ A small string-to-`int` hash map library written in ISO C11. It uses open addres
 - Owned string keys and explicit cleanup
 - Opaque public map type
 - Status codes that distinguish invalid input, missing keys, allocation failure, and capacity limits
-- Size, contains, clear, reserve, and callback traversal operations
+- Size, contains, clear, reserve, compaction, and callback traversal operations
 - Standard C11 with no POSIX extensions or external runtime dependencies
 - Supports empty, long, UTF-8, and high-bit byte string keys without embedded NUL bytes
 
@@ -62,6 +62,7 @@ typedef void (*hm_visit_fn)(const char *key, int value, void *context);
 | `hm_status hm_remove(hashmap *h, const char *key)` | Removes an entry and frees its owned key. |
 | `hm_status hm_clear(hashmap *h)` | Frees all owned keys and empties the map while retaining its allocated slot array. |
 | `hm_status hm_reserve(hashmap *h, size_t min_entries)` | Ensures capacity for at least `min_entries` live entries at the growth threshold. Never shrinks. May clear tombstones when needed for headroom. |
+| `hm_status hm_compact(hashmap *h)` | Rehashes at the current capacity to remove tombstones without shrinking. Preserves live entries, does not allocate when there are no tombstones, and leaves the map unchanged if allocation fails. |
 | `hm_status hm_foreach(const hashmap *h, hm_visit_fn visit, void *context)` | Calls `visit` for each live entry in unspecified order. |
 
 Keys are compared as NUL-terminated byte strings. Embedded NUL bytes are not supported. `hm_put` copies each new key, and the map frees that copy on removal, clear, or destruction.
@@ -69,6 +70,8 @@ Keys are compared as NUL-terminated byte strings. Embedded NUL bytes are not sup
 `hm_free` accepts `NULL`, and `hm_size(NULL)` returns `0`. `hm_contains` returns `-1` for invalid arguments. Every other function that accepts a map pointer returns `HM_INVALID_ARGUMENT` for `NULL` inputs; the `context` passed to `hm_foreach` may be `NULL`.
 
 A failed `hm_put` does not insert or update the key. Allocation can fail after an internal resize has succeeded, so the map layout and tombstone count are not guaranteed to be unchanged by a failed insertion, though all existing entries remain valid.
+
+`hm_compact` removes accumulated tombstones without changing the map capacity. It takes O(capacity) time plus key hashing on success, and returns `HM_OK` immediately without allocating when there are no tombstones. If allocation fails, the map and its tombstones are left unchanged.
 
 During `hm_foreach`, keys are borrowed for the duration of the callback. The map must not be modified or freed until traversal finishes. Reading the map through const operations is allowed.
 

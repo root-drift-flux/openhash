@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-/* Opaque string-to-int hash map. Keys are NUL-terminated and owned by the map. */
+/* Opaque string-to-int map. Keys are NUL-terminated and owned by the map. */
 typedef struct hashmap hashmap;
 
 typedef enum {
@@ -71,6 +71,15 @@ hm_status hm_clear(hashmap *h);
  * Returns HM_CAPACITY_OVERFLOW when that capacity cannot be represented.
  */
 hm_status hm_reserve(hashmap *h, size_t min_entries);
+
+/*
+ * Rehashes the map at its current capacity to remove tombstones without
+ * shrinking. Preserves all live entries. Returns HM_OK without allocating if
+ * there are no tombstones. Returns HM_OUT_OF_MEMORY without modifying the map
+ * when replacement storage cannot be allocated, and HM_INVALID_ARGUMENT when
+ * h is NULL. Successful compaction takes O(capacity) time plus key hashing.
+ */
+hm_status hm_compact(hashmap *h);
 
 /*
  * Visits every live entry in unspecified order. The map is read-only during
