@@ -12,6 +12,7 @@ else()
 endif()
 
 option(OPENHASH_BUILD_TESTS "Build the openhash test suite" ${OPENHASH_BUILD_TESTS_DEFAULT})
+option(OPENHASH_BUILD_STRESS "Build the long-running randomized stress test" OFF)
 
 function(openhash_enable_warnings target)
     if(MSVC)
@@ -55,6 +56,14 @@ if(OPENHASH_BUILD_TESTS)
     target_link_libraries(test_hashmap_api PRIVATE openhash)
     openhash_enable_warnings(test_hashmap_api)
     add_test(NAME hashmap_api COMMAND test_hashmap_api)
+
+    if(OPENHASH_BUILD_STRESS)
+        add_executable(test_hashmap_stress tests/stress_hashmap.c)
+        target_compile_features(test_hashmap_stress PRIVATE c_std_11)
+        target_link_libraries(test_hashmap_stress PRIVATE openhash)
+        openhash_enable_warnings(test_hashmap_stress)
+        add_test(NAME hashmap_stress COMMAND test_hashmap_stress)
+    endif()
 endif()
 
 install(TARGETS openhash

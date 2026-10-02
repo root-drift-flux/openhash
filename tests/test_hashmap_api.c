@@ -2,11 +2,27 @@
 #undef NDEBUG
 #endif
 #include <assert.h>
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hashmap.h"
+
+enum { RANDOM_KEY_COUNT = 64 };
+
+static uint32_t current_seed;
+
+#define REQUIRE(condition)                                                     \
+    do {                                                                       \
+        if (!(condition)) {                                                    \
+            fprintf(stderr,                                                    \
+                    "model test failed (seed 0x%08" PRIx32 "): %s at %s:%d\n", \
+                    current_seed, #condition, __FILE__, __LINE__);             \
+            abort();                                                           \
+        }                                                                      \
+    } while (0)
 
 typedef struct {
     size_t count;
@@ -102,7 +118,8 @@ static void test_iteration_and_string_variants(void)
     char utf8_key[] = "caf\xc3\xa9";
     assert(hm_put(h, utf8_key, 66) == HM_OK);
 
-    char high_bytes[] = "\x80\xff\x7f" "bytes";
+    char high_bytes[] = "\x80\xff\x7f"
+                        "bytes";
     assert(hm_put(h, high_bytes, 77) == HM_OK);
 
     enum { LONG_LENGTH = 4096 };
@@ -135,91 +152,141 @@ static void test_iteration_and_string_variants(void)
     hm_free(h);
 }
 
-static void test_random_operations_against_model(void)
+static void verify_random_model(const hashmap *h, char keys[][32],
+                                const int present[], const int expected[],
+                                size_t model_size)
 {
-    enum { KEY_COUNT = 64, STEPS = 10000 };
-    static char keys[KEY_COUNT][32];
-    static int present[KEY_COUNT];
-    static int expected[KEY_COUNT];
+    REQUIRE(hm_size(h) == model_size);
 
-    for (int i = 0; i < KEY_COUNT; i++) {
+    long long model_sum = 0;
+    for (int i = 0; i < RANDOM_KEY_COUNT; i++) {
+        int value = 67890;
+        hm_status status = hm_get(h, keys[i], &value);
+        if (present[i]) {
+            REQUIRE(status == HM_OK && value == expected[i]);
+            REQUIRE(hm_contains(h, keys[i]) == 1);
+            model_sum += expected[i];
+        } else {
+            REQUIRE(status == HM_NOT_FOUND && value == 67890);
+            REQUIRE(hm_contains(h, keys[i]) == 0);
+        }
+    }
+
+    visit_check check = { 0, 0 };
+    REQUIRE(hm_foreach(h, visit_value, &check) == HM_OK);
+    REQUIRE(check.count == model_size);
+    REQUIRE(check.sum == model_sum);
+}
+
+static void test_random_operations_against_model(uint32_t seed)
+{
+    enum { STEPS = 10000 };
+    char keys[RANDOM_KEY_COUNT][32];
+    int present[RANDOM_KEY_COUNT] = { 0 };
+    int expected[RANDOM_KEY_COUNT] = { 0 };
+
+    for (int i = 0; i < RANDOM_KEY_COUNT; i++) {
         snprintf(keys[i], sizeof(keys[i]), "random-key-%d", i);
     }
 
+    current_seed = seed;
     hashmap *h = hm_create();
-    assert(h != NULL);
+    REQUIRE(h != NULL);
 
-    uint32_t random_state = UINT32_C(0x6d2b79f5);
+    uint32_t random_state = seed;
     size_t model_size = 0;
 
     for (int step = 0; step < STEPS; step++) {
-        int index = (int)(next_random(&random_state) % KEY_COUNT);
-        uint32_t operation = next_random(&random_state) % 10;
+        int index = (int)(next_random(&random_state) % RANDOM_KEY_COUNT);
+        uint32_t operation = next_random(&random_state) % 20;
 
-        if (operation < 5) {
+        if (operation < 9) {
             int value = (int)(next_random(&random_state) % 2001) - 1000;
-            assert(hm_put(h, keys[index], value) == HM_OK);
+            REQUIRE(hm_put(h, keys[index], value) == HM_OK);
             if (!present[index]) {
                 present[index] = 1;
                 model_size++;
             }
             expected[index] = value;
-        } else if (operation < 8) {
+        } else if (operation < 15) {
             hm_status status = hm_remove(h, keys[index]);
             if (present[index]) {
-                assert(status == HM_OK);
+                REQUIRE(status == HM_OK);
                 present[index] = 0;
                 model_size--;
             } else {
-                assert(status == HM_NOT_FOUND);
+                REQUIRE(status == HM_NOT_FOUND);
             }
-        } else if (operation < 9) {
+        } else if (operation < 17) {
             int value = 12345;
             hm_status status = hm_get(h, keys[index], &value);
             if (present[index]) {
-                assert(status == HM_OK && value == expected[index]);
+                REQUIRE(status == HM_OK && value == expected[index]);
             } else {
-                assert(status == HM_NOT_FOUND && value == 12345);
+                REQUIRE(status == HM_NOT_FOUND && value == 12345);
             }
-            assert(hm_contains(h, keys[index]) == (present[index] ? 1 : 0));
-            assert(hm_size(h) == model_size);
+            REQUIRE(hm_contains(h, keys[index]) == (present[index] ? 1 : 0));
+        } else if (operation < 18) {
+            size_t min_entries = next_random(&random_state) % 200;
+            REQUIRE(hm_reserve(h, min_entries) == HM_OK);
+        } else if (operation < 19) {
+            REQUIRE(hm_compact(h) == HM_OK);
         } else {
-            assert(hm_clear(h) == HM_OK);
+            REQUIRE(hm_clear(h) == HM_OK);
             memset(present, 0, sizeof(present));
             model_size = 0;
         }
 
-        if (step % 250 == 0) {
-            assert(hm_size(h) == model_size);
-            long long model_sum = 0;
-            for (int i = 0; i < KEY_COUNT; i++) {
-                int value = 67890;
-                hm_status status = hm_get(h, keys[i], &value);
-                if (present[i]) {
-                    assert(status == HM_OK && value == expected[i]);
-                    assert(hm_contains(h, keys[i]) == 1);
-                    model_sum += expected[i];
-                } else {
-                    assert(status == HM_NOT_FOUND && value == 67890);
-                    assert(hm_contains(h, keys[i]) == 0);
-                }
-            }
+        REQUIRE(hm_size(h) == model_size);
 
-            visit_check check = { 0, 0 };
-            assert(hm_foreach(h, visit_value, &check) == HM_OK);
-            assert(check.count == model_size);
-            assert(check.sum == model_sum);
+        if (step % 250 == 0) {
+            verify_random_model(h, keys, present, expected, model_size);
         }
     }
 
+    verify_random_model(h, keys, present, expected, model_size);
     hm_free(h);
 }
 
-int main(void)
+static int parse_seed(const char *text, uint32_t *out_seed)
+{
+    char *end = NULL;
+    unsigned long long value = strtoull(text, &end, 0);
+    if (text[0] == '\0' || end == NULL || *end != '\0' || value == 0 ||
+        value > UINT32_MAX) {
+        return -1;
+    }
+    *out_seed = (uint32_t)value;
+    return 0;
+}
+
+int main(int argc, char **argv)
 {
     test_public_queries_and_null_arguments();
     test_iteration_and_string_variants();
-    test_random_operations_against_model();
+
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [seed]\n", argv[0]);
+        return 1;
+    }
+
+    if (argc == 2) {
+        uint32_t seed = 0;
+        if (parse_seed(argv[1], &seed) != 0) {
+            fprintf(stderr, "invalid seed: %s\n", argv[1]);
+            return 1;
+        }
+        test_random_operations_against_model(seed);
+    } else {
+        static const uint32_t seeds[] = { UINT32_C(0x6d2b79f5),
+                                          UINT32_C(0x1b873593),
+                                          UINT32_C(0x85ebca6b),
+                                          UINT32_C(0x9e3779b9) };
+        for (size_t i = 0; i < sizeof(seeds) / sizeof(seeds[0]); i++) {
+            test_random_operations_against_model(seeds[i]);
+        }
+    }
+
     puts("all API tests passed");
     return 0;
 }

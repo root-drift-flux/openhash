@@ -2,6 +2,7 @@ tags
 /openhash
 /test_hashmap
 /test_hashmap_api
+/test_hashmap_stress
 /libopenhash.a
 *.o
 /build/
