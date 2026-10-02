@@ -60,6 +60,34 @@ static void find_keys_in_bucket(char keys[][16], size_t count,
     }
 }
 
+// Finds a new key whose probe path reaches an empty slot without seeing a
+// tombstone, so inserting it must grow the table rather than reuse one.
+static void find_key_without_tombstone_on_path(const hashmap *h, char out[16])
+{
+    for (int i = 0;; i++) {
+        char candidate[16];
+        snprintf(candidate, sizeof(candidate), "f%d", i);
+        size_t index = (size_t)(fnv1a(candidate) % h->capacity);
+        int sees_tombstone = 0;
+
+        for (size_t step = 0; step < h->capacity; step++) {
+            if (h->slots[index].state == SLOT_EMPTY) {
+                break;
+            }
+            if (h->slots[index].state == SLOT_TOMBSTONE) {
+                sees_tombstone = 1;
+                break;
+            }
+            index = (index + 1) % h->capacity;
+        }
+
+        if (!sees_tombstone) {
+            snprintf(out, 16, "%s", candidate);
+            return;
+        }
+    }
+}
+
 static void test_basic_put_get_update(void)
 {
     hashmap *h = hm_create();
@@ -464,6 +492,326 @@ static void test_compact_removes_tombstones(void)
     hm_free(h);
 }
 
+static void test_long_collision_chain_across_resizes(void)
+{
+    enum { N = 48, FITS_IN_64 = 40 };
+    hashmap *h = hm_create();
+    assert(h != NULL);
+
+    char keys[N][16];
+    find_keys_in_bucket(keys, N, 64, 63);
+
+    for (int i = 0; i < FITS_IN_64; i++) {
+        assert(hm_put(h, keys[i], i * 7 + 1) == HM_OK);
+    }
+    assert(h->capacity == 64);
+    assert(h->count == FITS_IN_64);
+    assert(h->tombstones == 0);
+
+    int value = -1;
+    for (int i = 0; i < FITS_IN_64; i++) {
+        assert(hm_get(h, keys[i], &value) == HM_OK && value == i * 7 + 1);
+    }
+
+    for (int i = 0; i < FITS_IN_64; i += 3) {
+        assert(hm_remove(h, keys[i]) == HM_OK);
+    }
+    assert(h->count == FITS_IN_64 - 14);
+    assert(h->tombstones == 14);
+
+    for (int i = 0; i < FITS_IN_64; i += 3) {
+        assert(hm_get(h, keys[i], &value) == HM_NOT_FOUND);
+        assert(hm_put(h, keys[i], i * 7 + 2) == HM_OK);
+    }
+    assert(h->capacity == 64);
+    assert(h->count == FITS_IN_64);
+    assert(h->tombstones == 0);
+
+    for (int i = FITS_IN_64; i < N; i++) {
+        assert(hm_put(h, keys[i], i * 7 + 1) == HM_OK);
+    }
+    assert(h->capacity == 128);
+    assert(h->count == N);
+    assert(h->tombstones == 0);
+
+    for (int i = 0; i < N; i++) {
+        int expected = i * 7 + 1;
+        if (i < FITS_IN_64 && i % 3 == 0) {
+            expected++;
+        }
+        assert(hm_get(h, keys[i], &value) == HM_OK && value == expected);
+    }
+
+    hm_free(h);
+}
+
+static void test_deletion_heavy_tombstone_churn(void)
+{
+    enum { N = 80, ROUNDS = 50 };
+    hashmap *h = hm_create();
+    assert(h != NULL);
+
+    char keys[N][16];
+    find_keys_in_bucket(keys, N, 128, 127);
+    for (int i = 0; i < N; i++) {
+        assert(hm_put(h, keys[i], i) == HM_OK);
+    }
+    assert(h->capacity == 128);
+    assert(h->count == N);
+    assert(h->tombstones == 0);
+
+    for (int round = 0; round < ROUNDS; round++) {
+        for (int i = 0; i < N; i++) {
+            assert(hm_remove(h, keys[i]) == HM_OK);
+        }
+        assert(h->capacity == 128);
+        assert(h->count == 0);
+        assert(h->tombstones == N);
+
+        for (int i = 0; i < N; i++) {
+            assert(hm_put(h, keys[i], round * 1000 + i) == HM_OK);
+        }
+        assert(h->capacity == 128);
+        assert(h->count == N);
+        assert(h->tombstones == 0);
+
+        int value = -1;
+        for (int i = 0; i < N; i++) {
+            assert(hm_get(h, keys[i], &value) == HM_OK &&
+                   value == round * 1000 + i);
+        }
+    }
+
+    hm_free(h);
+}
+
+static void test_allocation_failure_sweep(void)
+{
+    char keys[11][32];
+    for (int i = 0; i < 11; i++) {
+        snprintf(keys[i], sizeof(keys[i]), "sweep-%d", i);
+    }
+
+    // hm_create performs two allocations.
+    unsigned create_failures = 0;
+    for (size_t fail_after = 0; fail_after < 8; fail_after++) {
+        hm_test_fail_allocation_after(fail_after);
+        hashmap *h = hm_create();
+        hm_test_allow_all_allocations();
+        if (h != NULL) {
+            hm_free(h);
+            break;
+        }
+        create_failures++;
+    }
+    assert(create_failures == 2);
+
+    // A plain insertion performs one allocation for the copied key.
+    for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
+        hashmap *h = hm_create();
+        assert(h != NULL);
+
+        hm_test_fail_allocation_after(fail_after);
+        hm_status status = hm_put(h, "sweep-single", 77);
+        hm_test_allow_all_allocations();
+
+        int value = -1;
+        if (fail_after == 0) {
+            assert(status == HM_OUT_OF_MEMORY);
+            assert(h->count == 0);
+            assert(hm_get(h, "sweep-single", &value) == HM_NOT_FOUND);
+        } else {
+            assert(status == HM_OK);
+            assert(h->count == 1);
+            assert(hm_get(h, "sweep-single", &value) == HM_OK && value == 77);
+        }
+        hm_free(h);
+    }
+
+    // Growth with tombstones performs a resize allocation followed by a key
+    // copy allocation.
+    for (size_t fail_after = 0; fail_after <= 2; fail_after++) {
+        hashmap *h = hm_create();
+        assert(h != NULL);
+        for (int i = 0; i < 11; i++) {
+            assert(hm_put(h, keys[i], i) == HM_OK);
+        }
+        assert(hm_remove(h, keys[0]) == HM_OK);
+        assert(h->capacity == 16);
+        assert(h->count == 10);
+        assert(h->tombstones == 1);
+
+        char new_key[16];
+        find_key_without_tombstone_on_path(h, new_key);
+
+        hm_test_fail_allocation_after(fail_after);
+        hm_status status = hm_put(h, new_key, 99);
+        hm_test_allow_all_allocations();
+
+        int value = -1;
+        if (fail_after == 0) {
+            assert(status == HM_OUT_OF_MEMORY);
+            assert(h->capacity == 16);
+            assert(h->count == 10);
+            assert(h->tombstones == 1);
+        } else if (fail_after == 1) {
+            assert(status == HM_OUT_OF_MEMORY);
+            assert(h->capacity == 32);
+            assert(h->count == 10);
+            assert(h->tombstones == 0);
+        } else {
+            assert(status == HM_OK);
+            assert(h->capacity == 32);
+            assert(h->count == 11);
+            assert(h->tombstones == 0);
+        }
+
+        for (int i = 1; i < 11; i++) {
+            assert(hm_get(h, keys[i], &value) == HM_OK && value == i);
+        }
+        if (fail_after < 2) {
+            assert(hm_get(h, new_key, &value) == HM_NOT_FOUND);
+            assert(hm_put(h, new_key, 99) == HM_OK);
+        }
+        assert(hm_get(h, new_key, &value) == HM_OK && value == 99);
+        hm_free(h);
+    }
+
+    // Reusing a tombstone performs only the key copy allocation.
+    for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
+        hashmap *h = hm_create();
+        assert(h != NULL);
+        for (int i = 0; i < 11; i++) {
+            assert(hm_put(h, keys[i], i) == HM_OK);
+        }
+        assert(hm_remove(h, keys[0]) == HM_OK);
+        assert(h->capacity == 16);
+        assert(h->count == 10);
+        assert(h->tombstones == 1);
+
+        hm_test_fail_allocation_after(fail_after);
+        hm_status status = hm_put(h, keys[0], 123);
+        hm_test_allow_all_allocations();
+
+        int value = -1;
+        if (fail_after == 0) {
+            assert(status == HM_OUT_OF_MEMORY);
+            assert(h->capacity == 16);
+            assert(h->count == 10);
+            assert(h->tombstones == 1);
+            assert(hm_get(h, keys[0], &value) == HM_NOT_FOUND);
+            assert(hm_put(h, keys[0], 123) == HM_OK);
+        } else {
+            assert(status == HM_OK);
+            assert(h->capacity == 16);
+            assert(h->count == 11);
+            assert(h->tombstones == 0);
+        }
+        assert(hm_get(h, keys[0], &value) == HM_OK && value == 123);
+        for (int i = 1; i < 11; i++) {
+            assert(hm_get(h, keys[i], &value) == HM_OK && value == i);
+        }
+        hm_free(h);
+    }
+
+    // Capacity growth through hm_reserve performs one allocation.
+    for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
+        hashmap *h = hm_create();
+        assert(h != NULL);
+
+        hm_test_fail_allocation_after(fail_after);
+        hm_status status = hm_reserve(h, 12);
+        hm_test_allow_all_allocations();
+
+        if (fail_after == 0) {
+            assert(status == HM_OUT_OF_MEMORY);
+            assert(h->capacity == 16);
+        } else {
+            assert(status == HM_OK);
+            assert(h->capacity == 32);
+        }
+        hm_free(h);
+    }
+
+    // Same-capacity rehash through hm_reserve performs one allocation.
+    for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
+        hashmap *h = hm_create();
+        assert(h != NULL);
+        for (int i = 0; i < 11; i++) {
+            assert(hm_put(h, keys[i], i) == HM_OK);
+        }
+        assert(hm_remove(h, keys[0]) == HM_OK);
+        assert(h->capacity == 16);
+        assert(h->count == 10);
+        assert(h->tombstones == 1);
+
+        hm_test_fail_allocation_after(fail_after);
+        hm_status status = hm_reserve(h, 11);
+        hm_test_allow_all_allocations();
+
+        int value = -1;
+        if (fail_after == 0) {
+            assert(status == HM_OUT_OF_MEMORY);
+            assert(h->capacity == 16);
+            assert(h->count == 10);
+            assert(h->tombstones == 1);
+        } else {
+            assert(status == HM_OK);
+            assert(h->capacity == 16);
+            assert(h->count == 10);
+            assert(h->tombstones == 0);
+        }
+        for (int i = 1; i < 11; i++) {
+            assert(hm_get(h, keys[i], &value) == HM_OK && value == i);
+        }
+        hm_free(h);
+    }
+
+    // Compaction with tombstones performs one allocation.
+    for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
+        hashmap *h = hm_create();
+        assert(h != NULL);
+        for (int i = 0; i < 11; i++) {
+            assert(hm_put(h, keys[i], i) == HM_OK);
+        }
+        assert(hm_remove(h, keys[0]) == HM_OK);
+        assert(h->capacity == 16);
+        assert(h->count == 10);
+        assert(h->tombstones == 1);
+
+        hm_test_fail_allocation_after(fail_after);
+        hm_status status = hm_compact(h);
+        hm_test_allow_all_allocations();
+
+        int value = -1;
+        if (fail_after == 0) {
+            assert(status == HM_OUT_OF_MEMORY);
+            assert(h->capacity == 16);
+            assert(h->count == 10);
+            assert(h->tombstones == 1);
+        } else {
+            assert(status == HM_OK);
+            assert(h->capacity == 16);
+            assert(h->count == 10);
+            assert(h->tombstones == 0);
+        }
+        for (int i = 1; i < 11; i++) {
+            assert(hm_get(h, keys[i], &value) == HM_OK && value == i);
+        }
+        hm_free(h);
+    }
+
+    // A reserve request that already fits does not allocate.
+    hashmap *h = hm_create();
+    assert(h != NULL);
+    hm_test_fail_allocation_after(0);
+    assert(hm_reserve(h, 5) == HM_OK);
+    assert(hm_reserve(h, 12) == HM_OUT_OF_MEMORY);
+    hm_test_allow_all_allocations();
+    assert(h->capacity == 16);
+    hm_free(h);
+}
+
 static void test_allocation_failures(void)
 {
     hm_test_allow_all_allocations();
@@ -592,6 +940,9 @@ int main(void)
     test_clear_and_reuse();
     test_reserve_capacity();
     test_compact_removes_tombstones();
+    test_long_collision_chain_across_resizes();
+    test_deletion_heavy_tombstone_churn();
+    test_allocation_failure_sweep();
     test_allocation_failures();
     test_null_arguments();
     puts("all tests passed");
