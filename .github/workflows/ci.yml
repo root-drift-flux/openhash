@@ -47,6 +47,32 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Debug --output-on-failure
 
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug -DOPENHASH_BUILD_TESTS=ON -DCMAKE_C_FLAGS="--coverage -O0" -DCMAKE_EXE_LINKER_FLAGS="--coverage"
+      - name: Build and test
+        run: |
+          cmake --build build --config Debug
+          ctest --test-dir build -C Debug --output-on-failure
+      - name: Generate coverage reports
+        run: |
+          mkdir -p coverage/internal coverage/api
+          mapfile -t internal_notes < <(find build/CMakeFiles/test_hashmap.dir -type f -name 'hashmap.c.gcno')
+          mapfile -t api_notes < <(find build/CMakeFiles/openhash.dir -type f -name 'hashmap.c.gcno')
+          if [ "${#internal_notes[@]}" -ne 1 ] || [ "${#api_notes[@]}" -ne 1 ]; then
+            echo "expected exactly one internal and one library hashmap.c.gcno" >&2
+            exit 1
+          fi
+          (cd coverage/internal && gcov -b -c "$GITHUB_WORKSPACE/${internal_notes[0]}")
+          (cd coverage/api && gcov -b -c "$GITHUB_WORKSPACE/${api_notes[0]}")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+
   fuzzing:
     runs-on: ubuntu-latest
     env:
