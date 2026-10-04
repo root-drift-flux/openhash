@@ -10,6 +10,11 @@ LIB_TARGET = libopenhash.a
 LIB_OBJS = hashmap.o
 TEST_TARGETS = test_hashmap test_hashmap_api
 STRESS_TARGET = test_hashmap_stress
+FUZZ_CC ?= clang
+FUZZ_CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -g -O1 \
+	-fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer
+FUZZ_TIME ?= 10
+FUZZ_BUILD_CORPUS ?= .fuzz-corpus
 
 all: $(LIB_TARGET) $(TARGET)
 
@@ -53,6 +58,14 @@ test: $(TEST_TARGETS)
 stress: $(STRESS_TARGET)
 	./$(STRESS_TARGET) $(STRESS_ARGS)
 
+fuzz:
+	rm -rf $(FUZZ_BUILD_CORPUS)
+	mkdir -p $(FUZZ_BUILD_CORPUS)
+	cp fuzz/corpus/* $(FUZZ_BUILD_CORPUS)/
+	$(FUZZ_CC) $(CPPFLAGS) $(FUZZ_CFLAGS) -I. \
+		fuzz/fuzz_hashmap.c hashmap.c -o fuzz_hashmap
+	./fuzz_hashmap $(FUZZ_BUILD_CORPUS) -max_total_time=$(FUZZ_TIME)
+
 memcheck: $(TEST_TARGETS)
 	valgrind --leak-check=full --error-exitcode=1 ./test_hashmap
 	valgrind --leak-check=full --error-exitcode=1 ./test_hashmap_api
@@ -65,8 +78,9 @@ sanitize:
 
 clean:
 	rm -f $(TARGET) $(LIB_TARGET) $(LIB_OBJS) main.o $(TEST_TARGETS) \
-		$(STRESS_TARGET) \
+		$(STRESS_TARGET) fuzz_hashmap \
 		tests/hashmap_test.o tests/test_hashmap.o tests/test_hashmap_api.o \
 		tests/stress_hashmap.o
+	rm -rf .fuzz-corpus
 
-.PHONY: all test stress memcheck sanitize clean
+.PHONY: all test stress fuzz memcheck sanitize clean

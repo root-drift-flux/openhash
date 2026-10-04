@@ -13,6 +13,7 @@ endif()
 
 option(OPENHASH_BUILD_TESTS "Build the openhash test suite" ${OPENHASH_BUILD_TESTS_DEFAULT})
 option(OPENHASH_BUILD_STRESS "Build the long-running randomized stress test" OFF)
+option(OPENHASH_BUILD_FUZZER "Build the libFuzzer harness (requires Clang)" OFF)
 
 function(openhash_enable_warnings target)
     if(MSVC)
@@ -64,6 +65,22 @@ if(OPENHASH_BUILD_TESTS)
         openhash_enable_warnings(test_hashmap_stress)
         add_test(NAME hashmap_stress COMMAND test_hashmap_stress)
     endif()
+endif()
+
+if(OPENHASH_BUILD_FUZZER)
+    if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "OPENHASH_BUILD_FUZZER requires Clang")
+    endif()
+    add_executable(fuzz_hashmap fuzz/fuzz_hashmap.c hashmap.c)
+    target_compile_features(fuzz_hashmap PRIVATE c_std_11)
+    target_include_directories(fuzz_hashmap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_options(fuzz_hashmap PRIVATE
+        -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer
+    )
+    target_link_options(fuzz_hashmap PRIVATE
+        -fsanitize=fuzzer,address,undefined
+    )
+    openhash_enable_warnings(fuzz_hashmap)
 endif()
 
 install(TARGETS openhash

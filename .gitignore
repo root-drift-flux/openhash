@@ -3,8 +3,10 @@ tags
 /test_hashmap
 /test_hashmap_api
 /test_hashmap_stress
+/fuzz_hashmap
 /libopenhash.a
 *.o
 /build/
 /cmake-build-*/
+/.fuzz-corpus/
 CMakeUserPresets.json
