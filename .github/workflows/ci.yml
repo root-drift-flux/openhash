@@ -83,6 +83,23 @@ jobs:
       - name: Run bounded fuzzing
         run: make fuzz FUZZ_CC=clang FUZZ_TIME=5
 
+  package-consumer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOPENHASH_BUILD_TESTS=OFF
+      - name: Build and install
+        run: |
+          cmake --build build --config Release
+          cmake --install build --config Release --prefix "$PWD/prefix"
+      - name: Build and run consumers
+        run: |
+          cmake -S tests/package -B consumer-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/prefix"
+          cmake --build consumer-build --config Release
+          ./consumer-build/openhash_c_consumer
+          ./consumer-build/openhash_cpp_consumer
+
   linux-32-bit:
     runs-on: ubuntu-latest
     steps:
