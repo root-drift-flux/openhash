@@ -95,8 +95,9 @@ typedef struct {
 
 static probe_result probe(const hashmap *h, const char *key, uint64_t hash)
 {
+    // Capacity is always a power of two, so masking avoids integer division.
     size_t capacity = h->capacity;
-    size_t index = (size_t)(hash % capacity);
+    size_t index = (size_t)hash & (capacity - 1);
     size_t first_tombstone = capacity;
 
     for (size_t i = 0; i < capacity; i++) {
@@ -117,7 +118,7 @@ static probe_result probe(const hashmap *h, const char *key, uint64_t hash)
             return (probe_result){ index, 1 };
         }
 
-        index = (index + 1) % capacity;
+        index = (index + 1) & (capacity - 1);
     }
 
     return (probe_result){ first_tombstone, 0 };
@@ -164,9 +165,9 @@ static hm_status hm_resize(hashmap *h, size_t new_capacity)
             continue;
         }
 
-        size_t index = (size_t)(hash_key(h->slots[i].key) % new_capacity);
+        size_t index = (size_t)hash_key(h->slots[i].key) & (new_capacity - 1);
         while (new_slots[index].state == SLOT_OCCUPIED) {
-            index = (index + 1) % new_capacity;
+            index = (index + 1) & (new_capacity - 1);
         }
         new_slots[index] = h->slots[i];
     }

@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build ${{ matrix.configure_args }} -DCMAKE_BUILD_TYPE=Release -DOPENHASH_BUILD_TESTS=ON
+        run: cmake -S . -B build ${{ matrix.configure_args }} -DCMAKE_BUILD_TYPE=Release -DOPENHASH_BUILD_TESTS=ON -DOPENHASH_BUILD_BENCHMARKS=ON
       - name: Build
         run: cmake --build build --config Release
       - name: Test

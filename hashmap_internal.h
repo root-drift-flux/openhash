@@ -17,7 +17,7 @@ typedef struct {
 
 struct hashmap {
     slot *slots;
-    size_t capacity;
+    size_t capacity; /* Always a nonzero power of two. */
     size_t count;
     size_t tombstones;
 };

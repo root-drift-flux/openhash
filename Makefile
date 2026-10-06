@@ -10,6 +10,9 @@ LIB_TARGET = libopenhash.a
 LIB_OBJS = hashmap.o
 TEST_TARGETS = test_hashmap test_hashmap_api
 STRESS_TARGET = test_hashmap_stress
+BENCH_TARGET = bench_hashmap
+BENCH_CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -O2 -g
+BENCH_RUNS ?= 5
 FUZZ_CC ?= clang
 FUZZ_CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -g -O1 \
 	-fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer
@@ -51,12 +54,19 @@ test_hashmap_api: $(LIB_TARGET) tests/test_hashmap_api.o
 test_hashmap_stress: $(LIB_TARGET) tests/stress_hashmap.o
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/stress_hashmap.o $(LIB_TARGET) $(LDLIBS)
 
+$(BENCH_TARGET): bench/bench_hashmap.c hashmap.c hashmap.h
+	$(CC) $(CPPFLAGS) $(BENCH_CFLAGS) -I. \
+		bench/bench_hashmap.c hashmap.c -o $@
+
 test: $(TEST_TARGETS)
 	./test_hashmap
 	./test_hashmap_api
 
 stress: $(STRESS_TARGET)
 	./$(STRESS_TARGET) $(STRESS_ARGS)
+
+bench: $(BENCH_TARGET)
+	./$(BENCH_TARGET) $(BENCH_RUNS)
 
 fuzz:
 	rm -rf $(FUZZ_BUILD_CORPUS)
@@ -78,9 +88,9 @@ sanitize:
 
 clean:
 	rm -f $(TARGET) $(LIB_TARGET) $(LIB_OBJS) main.o $(TEST_TARGETS) \
-		$(STRESS_TARGET) fuzz_hashmap \
+		$(STRESS_TARGET) $(BENCH_TARGET) fuzz_hashmap \
 		tests/hashmap_test.o tests/test_hashmap.o tests/test_hashmap_api.o \
 		tests/stress_hashmap.o
 	rm -rf .fuzz-corpus
 
-.PHONY: all test stress fuzz memcheck sanitize clean
+.PHONY: all test stress bench fuzz memcheck sanitize clean
