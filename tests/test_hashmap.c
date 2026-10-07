@@ -20,19 +20,19 @@ static uint64_t fnv1a(const char *key)
 // Finds three distinct keys that all map to the same initial bucket.
 static void find_colliding_keys(char keys[3][16], size_t capacity)
 {
-    for (int i = 0; ; i++) {
+    for (int i = 0;; i++) {
         char first[16];
         snprintf(first, sizeof(first), "k%d", i);
         size_t bucket = (size_t)(fnv1a(first) % capacity);
 
-        for (int j = i + 1; ; j++) {
+        for (int j = i + 1;; j++) {
             char second[16];
             snprintf(second, sizeof(second), "k%d", j);
             if ((size_t)(fnv1a(second) % capacity) != bucket) {
                 continue;
             }
 
-            for (int k = j + 1; ; k++) {
+            for (int k = j + 1;; k++) {
                 char third[16];
                 snprintf(third, sizeof(third), "k%d", k);
                 if ((size_t)(fnv1a(third) % capacity) == bucket) {
@@ -46,8 +46,8 @@ static void find_colliding_keys(char keys[3][16], size_t capacity)
     }
 }
 
-static void find_keys_in_bucket(char keys[][16], size_t count,
-                               size_t capacity, size_t bucket)
+static void find_keys_in_bucket(char keys[][16], size_t count, size_t capacity,
+                                size_t bucket)
 {
     size_t found = 0;
     for (int i = 0; found < count; i++) {

@@ -150,8 +150,7 @@ static int capacity_for_entries(size_t min_entries, size_t *out_capacity)
 
 static hm_status hm_resize(hashmap *h, size_t new_capacity)
 {
-    if (new_capacity < h->capacity ||
-        new_capacity > SIZE_MAX / sizeof(slot)) {
+    if (new_capacity < h->capacity || new_capacity > SIZE_MAX / sizeof(slot)) {
         return HM_CAPACITY_OVERFLOW;
     }
 
@@ -260,7 +259,7 @@ hm_status hm_put(hashmap *h, const char *key, int value)
 
     size_t used = h->count + h->tombstones;
     int reuses_tombstone = result.index < h->capacity &&
-        h->slots[result.index].state == SLOT_TOMBSTONE;
+                           h->slots[result.index].state == SLOT_TOMBSTONE;
     if (!reuses_tombstone && used >= max_entries_for_capacity(h->capacity)) {
         if (h->capacity > SIZE_MAX / 2) {
             return HM_CAPACITY_OVERFLOW;

@@ -3,11 +3,7 @@
 
 #include "hashmap.h"
 
-typedef enum {
-    SLOT_EMPTY,
-    SLOT_OCCUPIED,
-    SLOT_TOMBSTONE
-} slot_state;
+typedef enum { SLOT_EMPTY, SLOT_OCCUPIED, SLOT_TOMBSTONE } slot_state;
 
 typedef struct {
     char *key;
