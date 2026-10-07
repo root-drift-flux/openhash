@@ -7,7 +7,7 @@ A small string-to-`int` hash map library written in ISO C11. It uses open addres
 - Linear probing with bounded searches
 - Empty, occupied, and tombstone slot states
 - Tombstone reuse without duplicate keys
-- Dynamic growth at 75% occupied-plus-tombstone usage
+- Dynamic growth at a conservative occupied-plus-tombstone limit below 75%
 - Owned string keys and explicit cleanup
 - Opaque public map type
 - Status codes that distinguish invalid input, missing keys, allocation failure, and capacity limits
@@ -114,10 +114,18 @@ With a good hash distribution, lookup, insertion, and removal are expected O(1),
 | --- | --- |
 | `make all` | Build `libopenhash.a` and the demo binary `./openhash` |
 | `make test` | Build and run the internal and public API test suites |
+| `make stress` | Build and run the long randomized stress test |
+| `make bench` | Build and run the benchmark suite |
 | `make memcheck` | Run both test suites under Valgrind |
 | `make sanitize` | Run both test suites under ASan and UBSan, then clean build artifacts |
+| `make fuzz` | Build the libFuzzer harness and run a bounded fuzzing session |
+| `make format-check` | Check C and C++ formatting with `clang-format` |
+| `make tidy` | Run `clang-tidy` static analysis |
+| `make werror` | Build and test with warnings treated as errors |
 
-Valgrind is optional and may not be available on every platform. Compiler sanitizers require GCC or Clang support.
+Use `make stress STRESS_ARGS="0x12345678 100000"`, `make bench BENCH_RUNS=10`, or `make fuzz FUZZ_TIME=5` to pass arguments or set bounded run lengths. `make format` rewrites the tracked C and C++ sources in place.
+
+Valgrind, Clang with libFuzzer, `clang-format`, and `clang-tidy` are optional and may not be available on every platform. Compiler sanitizers require GCC or Clang support.
 
 ## Building and installing with CMake
 
@@ -135,8 +143,10 @@ find_package(openhash CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE openhash::openhash)
 ```
 
-Set `-DOPENHASH_BUILD_TESTS=OFF` to disable test targets when embedding the project.
+Set `-DOPENHASH_BUILD_TESTS=OFF` to disable test targets when embedding the project. Additional options are `-DOPENHASH_BUILD_STRESS=ON`, `-DOPENHASH_BUILD_BENCHMARKS=ON`, `-DOPENHASH_BUILD_FUZZER=ON` (requires Clang), and `-DOPENHASH_WARNINGS_AS_ERRORS=ON`.
 
 ## Testing
 
-The test suite covers probing, collisions, wraparound, tombstone reuse, resizing, reserve behavior, clearing, iteration, key ownership, empty, long, UTF-8, and high-byte keys, error statuses, allocation failures, and randomized operations checked against a reference model. CI builds and runs the tests with GCC, Clang, and MSVC, plus sanitizer and 32-bit Linux jobs.
+The default test suite combines internal tests with a seeded randomized model test. It covers probing, collisions, wraparound, tombstone reuse, resizing, reserve and compaction behavior, clearing, iteration, key ownership, empty, long, UTF-8, and high-byte keys, error statuses, and allocation failures. Stress, fuzzer, sanitizer, Valgrind, coverage, package-consumer, and formatting or static-analysis checks are also available. CI runs the build matrix with warnings as errors, sanitizer, coverage, quality, bounded fuzzing, package-consumer, and 32-bit Linux jobs.
+
+See [docs/TESTING.md](docs/TESTING.md) for test layers and commands, [docs/DESIGN.md](docs/DESIGN.md) for implementation details, and [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for benchmark methodology and recorded results. The historical analysis in [bugs_breakdown.md](bugs_breakdown.md) describes the original pre-fix code, not the current implementation.
