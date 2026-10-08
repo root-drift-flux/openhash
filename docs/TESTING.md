@@ -151,7 +151,3 @@ The workflow in `.github/workflows/ci.yml` runs:
 When adding a check, verify that it fails for the corresponding defect before
 relying on it. For randomized checks, record the seed printed on failure and
 rerun it with the optional seed argument.
-
-The document `bugs_breakdown.md` is historical analysis of the original buggy
-implementation. Its code snippets are not current tests or implementation
-references.

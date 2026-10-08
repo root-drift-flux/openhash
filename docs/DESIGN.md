@@ -2,8 +2,7 @@
 
 OpenHash is a focused string-to-`int` hash map library written in ISO C11. This
 document describes the data layout, invariants, and tradeoffs behind the
-implementation in `hashmap.c`. The historical analysis in
-`bugs_breakdown.md` is not a description of the current implementation.
+implementation in `hashmap.c`.
 
 ## Scope
 
