@@ -16,7 +16,8 @@ jobs:
           - os: ubuntu-latest
             compiler: clang
             configure_args: -DCMAKE_C_COMPILER=clang
-          - os: macos-latest
+          # Use the Intel runner pool to avoid arm64 capacity queues.
+          - os: macos-15-intel
             compiler: clang
             configure_args: -DCMAKE_C_COMPILER=clang
           - os: windows-latest
