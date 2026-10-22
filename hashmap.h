@@ -24,7 +24,10 @@ typedef enum {
  */
 typedef void (*hm_visit_fn)(const char *key, int value, void *context);
 
-/* Returns NULL on allocation failure. */
+/*
+ * Creates an empty map with its own random hash seed. Returns NULL when
+ * allocation fails or the operating system cannot provide random bytes.
+ */
 hashmap *hm_create(void);
 
 /* Frees the map and all owned keys. Passing NULL is allowed. */

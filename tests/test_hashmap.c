@@ -7,35 +7,31 @@
 #include <string.h>
 #include "hashmap_internal.h"
 
-static uint64_t fnv1a(const char *key)
+static size_t bucket_of(const hashmap *h, const char *key, size_t capacity)
 {
-    uint64_t hash = UINT64_C(14695981039346656037);
-    for (const unsigned char *p = (const unsigned char *)key; *p; p++) {
-        hash ^= *p;
-        hash *= UINT64_C(1099511628211);
-    }
-    return hash;
+    return (size_t)(hm_test_hash_key(h, key) % capacity);
 }
 
 // Finds three distinct keys that all map to the same initial bucket.
-static void find_colliding_keys(char keys[3][16], size_t capacity)
+static void find_colliding_keys(const hashmap *h, char keys[3][16],
+                                size_t capacity)
 {
     for (int i = 0;; i++) {
         char first[16];
         snprintf(first, sizeof(first), "k%d", i);
-        size_t bucket = (size_t)(fnv1a(first) % capacity);
+        size_t bucket = bucket_of(h, first, capacity);
 
         for (int j = i + 1;; j++) {
             char second[16];
             snprintf(second, sizeof(second), "k%d", j);
-            if ((size_t)(fnv1a(second) % capacity) != bucket) {
+            if (bucket_of(h, second, capacity) != bucket) {
                 continue;
             }
 
             for (int k = j + 1;; k++) {
                 char third[16];
                 snprintf(third, sizeof(third), "k%d", k);
-                if ((size_t)(fnv1a(third) % capacity) == bucket) {
+                if (bucket_of(h, third, capacity) == bucket) {
                     snprintf(keys[0], sizeof(keys[0]), "%s", first);
                     snprintf(keys[1], sizeof(keys[1]), "%s", second);
                     snprintf(keys[2], sizeof(keys[2]), "%s", third);
@@ -46,14 +42,14 @@ static void find_colliding_keys(char keys[3][16], size_t capacity)
     }
 }
 
-static void find_keys_in_bucket(char keys[][16], size_t count, size_t capacity,
-                                size_t bucket)
+static void find_keys_in_bucket(const hashmap *h, char keys[][16], size_t count,
+                                size_t capacity, size_t bucket)
 {
     size_t found = 0;
     for (int i = 0; found < count; i++) {
         char candidate[16];
         snprintf(candidate, sizeof(candidate), "w%d", i);
-        if ((size_t)(fnv1a(candidate) % capacity) == bucket) {
+        if (bucket_of(h, candidate, capacity) == bucket) {
             snprintf(keys[found], sizeof(keys[found]), "%s", candidate);
             found++;
         }
@@ -67,7 +63,7 @@ static void find_key_without_tombstone_on_path(const hashmap *h, char out[16])
     for (int i = 0;; i++) {
         char candidate[16];
         snprintf(candidate, sizeof(candidate), "f%d", i);
-        size_t index = (size_t)(fnv1a(candidate) % h->capacity);
+        size_t index = bucket_of(h, candidate, h->capacity);
         int sees_tombstone = 0;
 
         for (size_t step = 0; step < h->capacity; step++) {
@@ -141,7 +137,7 @@ static void test_tombstone_update_does_not_duplicate(void)
     assert(h != NULL);
 
     char keys[3][16];
-    find_colliding_keys(keys, h->capacity);
+    find_colliding_keys(h, keys, h->capacity);
 
     int value = -1;
     assert(hm_put(h, keys[0], 1) == 0);
@@ -243,7 +239,9 @@ static void test_resize_clears_tombstones(void)
     assert(hm_remove(h, keys[0]) == 0);
     assert(h->tombstones == 1);
 
-    assert(hm_put(h, "fresh", 99) == 0);
+    char fresh[16];
+    find_key_without_tombstone_on_path(h, fresh);
+    assert(hm_put(h, fresh, 99) == 0);
     assert(h->capacity == 32);
     assert(h->tombstones == 0);
 
@@ -251,7 +249,7 @@ static void test_resize_clears_tombstones(void)
         assert(hm_get(h, keys[i], &value) == 0 && value == i);
     }
     assert(hm_get(h, keys[0], &value) == HM_NOT_FOUND);
-    assert(hm_get(h, "fresh", &value) == HM_OK && value == 99);
+    assert(hm_get(h, fresh, &value) == HM_OK && value == 99);
 
     hm_free(h);
 }
@@ -318,7 +316,7 @@ static void test_probe_wraparound(void)
     assert(h != NULL);
 
     char keys[4][16];
-    find_keys_in_bucket(keys, 4, h->capacity, h->capacity - 1);
+    find_keys_in_bucket(h, keys, 4, h->capacity, h->capacity - 1);
 
     int value = -1;
     assert(hm_put(h, keys[0], 10) == HM_OK);
@@ -499,7 +497,7 @@ static void test_long_collision_chain_across_resizes(void)
     assert(h != NULL);
 
     char keys[N][16];
-    find_keys_in_bucket(keys, N, 64, 63);
+    find_keys_in_bucket(h, keys, N, 64, 63);
 
     for (int i = 0; i < FITS_IN_64; i++) {
         assert(hm_put(h, keys[i], i * 7 + 1) == HM_OK);
@@ -552,7 +550,7 @@ static void test_deletion_heavy_tombstone_churn(void)
     assert(h != NULL);
 
     char keys[N][16];
-    find_keys_in_bucket(keys, N, 128, 127);
+    find_keys_in_bucket(h, keys, N, 128, 127);
     for (int i = 0; i < N; i++) {
         assert(hm_put(h, keys[i], i) == HM_OK);
     }
@@ -927,7 +925,59 @@ static void test_null_arguments(void)
     hm_free(h);
 }
 
-int main(void)
+/*
+ * Published SipHash-2-4 vectors: the seed is bytes 00 to 0f and message n is
+ * the n bytes 00, 01, 02 and so on.
+ */
+static void test_siphash_reference_vectors(void)
+{
+    static const uint64_t expected[64] = {
+        UINT64_C(0x726fdb47dd0e0e31), UINT64_C(0x74f839c593dc67fd),
+        UINT64_C(0x0d6c8009d9a94f5a), UINT64_C(0x85676696d7fb7e2d),
+        UINT64_C(0xcf2794e0277187b7), UINT64_C(0x18765564cd99a68d),
+        UINT64_C(0xcbc9466e58fee3ce), UINT64_C(0xab0200f58b01d137),
+        UINT64_C(0x93f5f5799a932462), UINT64_C(0x9e0082df0ba9e4b0),
+        UINT64_C(0x7a5dbbc594ddb9f3), UINT64_C(0xf4b32f46226bada7),
+        UINT64_C(0x751e8fbc860ee5fb), UINT64_C(0x14ea5627c0843d90),
+        UINT64_C(0xf723ca908e7af2ee), UINT64_C(0xa129ca6149be45e5),
+        UINT64_C(0x3f2acc7f57c29bdb), UINT64_C(0x699ae9f52cbe4794),
+        UINT64_C(0x4bc1b3f0968dd39c), UINT64_C(0xbb6dc91da77961bd),
+        UINT64_C(0xbed65cf21aa2ee98), UINT64_C(0xd0f2cbb02e3b67c7),
+        UINT64_C(0x93536795e3a33e88), UINT64_C(0xa80c038ccd5ccec8),
+        UINT64_C(0xb8ad50c6f649af94), UINT64_C(0xbce192de8a85b8ea),
+        UINT64_C(0x17d835b85bbb15f3), UINT64_C(0x2f2e6163076bcfad),
+        UINT64_C(0xde4daaaca71dc9a5), UINT64_C(0xa6a2506687956571),
+        UINT64_C(0xad87a3535c49ef28), UINT64_C(0x32d892fad841c342),
+        UINT64_C(0x7127512f72f27cce), UINT64_C(0xa7f32346f95978e3),
+        UINT64_C(0x12e0b01abb051238), UINT64_C(0x15e034d40fa197ae),
+        UINT64_C(0x314dffbe0815a3b4), UINT64_C(0x027990f029623981),
+        UINT64_C(0xcadcd4e59ef40c4d), UINT64_C(0x9abfd8766a33735c),
+        UINT64_C(0x0e3ea96b5304a7d0), UINT64_C(0xad0c42d6fc585992),
+        UINT64_C(0x187306c89bc215a9), UINT64_C(0xd4a60abcf3792b95),
+        UINT64_C(0xf935451de4f21df2), UINT64_C(0xa9538f0419755787),
+        UINT64_C(0xdb9acddff56ca510), UINT64_C(0xd06c98cd5c0975eb),
+        UINT64_C(0xe612a3cb9ecba951), UINT64_C(0xc766e62cfcadaf96),
+        UINT64_C(0xee64435a9752fe72), UINT64_C(0xa192d576b245165a),
+        UINT64_C(0x0a8787bf8ecb74b2), UINT64_C(0x81b3e73d20b49b6f),
+        UINT64_C(0x7fa8220ba3b2ecea), UINT64_C(0x245731c13ca42499),
+        UINT64_C(0xb78dbfaf3a8d83bd), UINT64_C(0xea1ad565322a1a0b),
+        UINT64_C(0x60e61c23a3795013), UINT64_C(0x6606d7e446282b93),
+        UINT64_C(0x6ca4ecb15c5f91e1), UINT64_C(0x9f626da15c9625f3),
+        UINT64_C(0xe51b38608ef25f57), UINT64_C(0x958a324ceb064572),
+    };
+    const uint64_t seed[2] = { UINT64_C(0x0706050403020100),
+                               UINT64_C(0x0f0e0d0c0b0a0908) };
+    unsigned char message[64];
+
+    for (size_t i = 0; i < 64; i++) {
+        message[i] = (unsigned char)i;
+    }
+    for (size_t length = 0; length < 64; length++) {
+        assert(hm_test_siphash24(seed, message, length) == expected[length]);
+    }
+}
+
+static void run_map_tests(void)
 {
     test_basic_put_get_update();
     test_remove_and_reinsert();
@@ -945,6 +995,22 @@ int main(void)
     test_allocation_failure_sweep();
     test_allocation_failures();
     test_null_arguments();
+}
+
+int main(void)
+{
+    test_siphash_reference_vectors();
+
+    // The layout depends on the seed, so the map tests run with several fixed
+    // seeds, which keeps a failure reproducible, and once with random ones.
+    enum { SEEDS = 16 };
+    for (uint64_t i = 0; i < SEEDS; i++) {
+        hm_test_fix_seed(i * UINT64_C(0x9e3779b97f4a7c15), i);
+        run_map_tests();
+    }
+    hm_test_use_random_seed();
+    run_map_tests();
+
     puts("all tests passed");
     return 0;
 }

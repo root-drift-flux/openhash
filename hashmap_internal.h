@@ -1,6 +1,8 @@
 #ifndef HASHMAP_INTERNAL_H
 #define HASHMAP_INTERNAL_H
 
+#include <stdint.h>
+
 #include "hashmap.h"
 
 typedef enum { SLOT_EMPTY, SLOT_OCCUPIED, SLOT_TOMBSTONE } slot_state;
@@ -16,11 +18,23 @@ struct hashmap {
     size_t capacity; /* Always a nonzero power of two. */
     size_t count;
     size_t tombstones;
+    uint64_t seed[2]; /* Random hash key, fixed for the life of the map. */
 };
 
 #ifdef OPENHASH_TESTING
 void hm_test_fail_allocation_after(size_t successful_allocations);
 void hm_test_allow_all_allocations(void);
+
+/* While fails is nonzero, hm_create cannot obtain a random seed. */
+void hm_test_fail_random(int fails);
+
+/* Gives every map created from now on this seed instead of a random one. */
+void hm_test_fix_seed(uint64_t k0, uint64_t k1);
+void hm_test_use_random_seed(void);
+
+uint64_t hm_test_siphash24(const uint64_t seed[2], const unsigned char *data,
+                           size_t length);
+uint64_t hm_test_hash_key(const hashmap *h, const char *key);
 #endif
 
 #endif

@@ -1,7 +1,30 @@
+/*
+ * The random source below is not part of ISO C. These macros make the platform
+ * headers declare it when the compiler runs in strict C11 mode.
+ */
+/* NOLINTBEGIN(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp) */
+#if defined(_WIN32)
+#ifndef _CRT_RAND_S
+#define _CRT_RAND_S
+#endif
+#elif !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE
+#endif
+/* NOLINTEND(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp) */
+
 #include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(__APPLE__)
+#include <sys/types.h>
+#include <sys/random.h>
+#elif defined(__unix__)
+#include <unistd.h>
+#elif !defined(_WIN32)
+#error "openhash requires rand_s or getentropy to seed its hash"
+#endif
 
 #include "hashmap_internal.h"
 
@@ -18,6 +41,9 @@
 #ifdef OPENHASH_TESTING
 static int hm_test_failure_armed;
 static size_t hm_test_successes_left;
+static int hm_test_random_fails;
+static int hm_test_seed_fixed;
+static uint64_t hm_test_seed[2];
 
 void hm_test_fail_allocation_after(size_t successful_allocations)
 {
@@ -29,6 +55,23 @@ void hm_test_allow_all_allocations(void)
 {
     hm_test_failure_armed = 0;
     hm_test_successes_left = 0;
+}
+
+void hm_test_fail_random(int fails)
+{
+    hm_test_random_fails = fails;
+}
+
+void hm_test_fix_seed(uint64_t k0, uint64_t k1)
+{
+    hm_test_seed_fixed = 1;
+    hm_test_seed[0] = k0;
+    hm_test_seed[1] = k1;
+}
+
+void hm_test_use_random_seed(void)
+{
+    hm_test_seed_fixed = 0;
 }
 
 static int hm_test_should_fail(void)
@@ -78,15 +121,112 @@ static char *key_copy(const char *key)
     return copy;
 }
 
-static uint64_t hash_key(const char *key)
+/* Fills seed from the operating system. Returns 0 on success, -1 on failure. */
+static int random_seed(uint64_t seed[2])
 {
-    uint64_t hash = UINT64_C(14695981039346656037);
-    for (const char *p = key; *p; p++) {
-        hash ^= (unsigned char)*p;
-        hash *= UINT64_C(1099511628211);
+#ifdef OPENHASH_TESTING
+    if (hm_test_random_fails) {
+        return -1;
     }
-    return hash;
+    if (hm_test_seed_fixed) {
+        seed[0] = hm_test_seed[0];
+        seed[1] = hm_test_seed[1];
+        return 0;
+    }
+#endif
+#if defined(_WIN32)
+    for (int i = 0; i < 2; i++) {
+        unsigned int high = 0;
+        unsigned int low = 0;
+        if (rand_s(&high) != 0 || rand_s(&low) != 0) {
+            return -1;
+        }
+        seed[i] = ((uint64_t)high << 32) | (uint64_t)low;
+    }
+    return 0;
+#else
+    return getentropy(seed, 2 * sizeof(seed[0])) == 0 ? 0 : -1;
+#endif
 }
+
+static uint64_t rotate_left(uint64_t value, unsigned bits)
+{
+    return (value << bits) | (value >> (64 - bits));
+}
+
+static uint64_t load_u64le(const unsigned char *bytes, size_t length)
+{
+    uint64_t value = 0;
+    for (size_t i = 0; i < length; i++) {
+        value |= (uint64_t)bytes[i] << (8 * i);
+    }
+    return value;
+}
+
+static void sip_rounds(uint64_t v[4], int rounds)
+{
+    for (int i = 0; i < rounds; i++) {
+        v[0] += v[1];
+        v[1] = rotate_left(v[1], 13) ^ v[0];
+        v[0] = rotate_left(v[0], 32);
+        v[2] += v[3];
+        v[3] = rotate_left(v[3], 16) ^ v[2];
+        v[0] += v[3];
+        v[3] = rotate_left(v[3], 21) ^ v[0];
+        v[2] += v[1];
+        v[1] = rotate_left(v[1], 17) ^ v[2];
+        v[2] = rotate_left(v[2], 32);
+    }
+}
+
+/* SipHash-2-4 by Aumasson and Bernstein, with a 64-bit result. */
+static uint64_t siphash24(const uint64_t seed[2], const unsigned char *data,
+                          size_t length)
+{
+    uint64_t v[4] = {
+        seed[0] ^ UINT64_C(0x736f6d6570736575),
+        seed[1] ^ UINT64_C(0x646f72616e646f6d),
+        seed[0] ^ UINT64_C(0x6c7967656e657261),
+        seed[1] ^ UINT64_C(0x7465646279746573),
+    };
+    size_t tail = length % 8;
+    const unsigned char *end = data + (length - tail);
+
+    for (; data != end; data += 8) {
+        uint64_t word = load_u64le(data, 8);
+        v[3] ^= word;
+        sip_rounds(v, 2);
+        v[0] ^= word;
+    }
+
+    /* The last word holds the remaining bytes and the low length byte. */
+    uint64_t last = load_u64le(data, tail) | ((uint64_t)(length & 0xff) << 56);
+    v[3] ^= last;
+    sip_rounds(v, 2);
+    v[0] ^= last;
+
+    v[2] ^= 0xff;
+    sip_rounds(v, 4);
+    return v[0] ^ v[1] ^ v[2] ^ v[3];
+}
+
+static uint64_t hash_key(const hashmap *h, const char *key)
+{
+    return siphash24(h->seed, (const unsigned char *)key, strlen(key));
+}
+
+#ifdef OPENHASH_TESTING
+uint64_t hm_test_siphash24(const uint64_t seed[2], const unsigned char *data,
+                           size_t length)
+{
+    return siphash24(seed, data, length);
+}
+
+uint64_t hm_test_hash_key(const hashmap *h, const char *key)
+{
+    return hash_key(h, key);
+}
+#endif
 
 typedef struct {
     size_t index;
@@ -164,7 +304,8 @@ static hm_status hm_resize(hashmap *h, size_t new_capacity)
             continue;
         }
 
-        size_t index = (size_t)hash_key(h->slots[i].key) & (new_capacity - 1);
+        size_t index =
+            (size_t)hash_key(h, h->slots[i].key) & (new_capacity - 1);
         while (new_slots[index].state == SLOT_OCCUPIED) {
             index = (index + 1) & (new_capacity - 1);
         }
@@ -182,6 +323,12 @@ hashmap *hm_create(void)
 {
     hashmap *h = HM_MALLOC(sizeof(*h));
     if (h == NULL) {
+        return NULL;
+    }
+
+    /* A predictable seed would defeat its purpose, so failure is an error. */
+    if (random_seed(h->seed) != 0) {
+        HM_FREE(h);
         return NULL;
     }
 
@@ -224,7 +371,7 @@ int hm_contains(const hashmap *h, const char *key)
         return -1;
     }
 
-    probe_result result = probe(h, key, hash_key(key));
+    probe_result result = probe(h, key, hash_key(h, key));
     return result.found ? 1 : 0;
 }
 
@@ -234,7 +381,7 @@ hm_status hm_get(const hashmap *h, const char *key, int *out_value)
         return HM_INVALID_ARGUMENT;
     }
 
-    probe_result result = probe(h, key, hash_key(key));
+    probe_result result = probe(h, key, hash_key(h, key));
     if (!result.found) {
         return HM_NOT_FOUND;
     }
@@ -249,7 +396,7 @@ hm_status hm_put(hashmap *h, const char *key, int value)
         return HM_INVALID_ARGUMENT;
     }
 
-    uint64_t hash = hash_key(key);
+    uint64_t hash = hash_key(h, key);
     probe_result result = probe(h, key, hash);
 
     if (result.found) {
@@ -301,7 +448,7 @@ hm_status hm_remove(hashmap *h, const char *key)
         return HM_INVALID_ARGUMENT;
     }
 
-    probe_result result = probe(h, key, hash_key(key));
+    probe_result result = probe(h, key, hash_key(h, key));
     if (!result.found) {
         return HM_NOT_FOUND;
     }
