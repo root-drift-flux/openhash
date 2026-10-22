@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "hashmap.h"
+#include "hashmap_internal.h"
 
 #define MODEL_CAPACITY 64u
 #define MAX_KEY_LENGTH 32u
@@ -118,6 +118,8 @@ static void verify_all(const hashmap *h, const model_entry *entries,
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
+    /* A fixed seed makes every input reproducible. See docs/TESTING.md. */
+    hm_test_fix_seed(0, 0);
     hashmap *h = hm_create();
     FUZZ_CHECK(h != NULL);
 

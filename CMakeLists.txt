@@ -91,6 +91,7 @@ if(OPENHASH_BUILD_FUZZER)
     endif()
     add_executable(fuzz_hashmap fuzz/fuzz_hashmap.c hashmap.c)
     target_compile_features(fuzz_hashmap PRIVATE c_std_11)
+    target_compile_definitions(fuzz_hashmap PRIVATE OPENHASH_TESTING)
     target_include_directories(fuzz_hashmap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_options(fuzz_hashmap PRIVATE
         -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer

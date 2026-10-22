@@ -86,7 +86,8 @@ fuzz:
 	rm -rf $(FUZZ_BUILD_CORPUS)
 	mkdir -p $(FUZZ_BUILD_CORPUS)
 	cp fuzz/corpus/* $(FUZZ_BUILD_CORPUS)/
-	$(FUZZ_CC) $(CPPFLAGS) $(FUZZ_CFLAGS) $(WERROR_FLAGS) -I. \
+	$(FUZZ_CC) $(CPPFLAGS) $(FUZZ_CFLAGS) $(WERROR_FLAGS) \
+		-DOPENHASH_TESTING -I. \
 		fuzz/fuzz_hashmap.c hashmap.c -o fuzz_hashmap
 	./fuzz_hashmap $(FUZZ_BUILD_CORPUS) -max_total_time=$(FUZZ_TIME)
 
@@ -112,7 +113,7 @@ tidy:
 	$(CLANG_TIDY) -quiet tests/test_hashmap.c -- $(CPPFLAGS) $(CFLAGS) -DOPENHASH_TESTING -I.
 	$(CLANG_TIDY) -quiet tests/test_hashmap_api.c -- $(CPPFLAGS) $(CFLAGS) -I.
 	$(CLANG_TIDY) -quiet tests/stress_hashmap.c -- $(CPPFLAGS) $(CFLAGS) -I.
-	$(CLANG_TIDY) -quiet fuzz/fuzz_hashmap.c -- $(CPPFLAGS) $(CFLAGS) -I.
+	$(CLANG_TIDY) -quiet fuzz/fuzz_hashmap.c -- $(CPPFLAGS) $(CFLAGS) -DOPENHASH_TESTING -I.
 	$(CLANG_TIDY) -quiet bench/bench_hashmap.c -- $(CPPFLAGS) $(CFLAGS) -I.
 	$(CLANG_TIDY) -quiet tests/package/main.c -- $(CPPFLAGS) $(CFLAGS) -I.
 	$(CLANG_TIDY) -quiet tests/package/main.cpp -- -std=c++17 -I.
