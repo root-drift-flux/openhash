@@ -977,6 +977,83 @@ static void test_siphash_reference_vectors(void)
     }
 }
 
+static uint64_t fnv1a(const char *key)
+{
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (const unsigned char *p = (const unsigned char *)key; *p; p++) {
+        hash ^= *p;
+        hash *= UINT64_C(1099511628211);
+    }
+    return hash;
+}
+
+// An attack on an unseeded hash: every key lands in one bucket under FNV-1a,
+// which openhash used before 1.1.0. In one bucket, the distances from the home
+// slots would add up to N * (N - 1) / 2. Spread out, they stay near N.
+static void test_crafted_keys_do_not_cluster(void)
+{
+    enum { N = 512, CAPACITY = 1024 };
+    hashmap *h = hm_create();
+    assert(h != NULL);
+    assert(hm_reserve(h, N) == HM_OK);
+    assert(h->capacity == CAPACITY);
+
+    int inserted = 0;
+    for (int i = 0; inserted < N; i++) {
+        char key[16];
+        snprintf(key, sizeof(key), "c%d", i);
+        if (fnv1a(key) % CAPACITY == 0) {
+            assert(hm_put(h, key, i) == HM_OK);
+            inserted++;
+        }
+    }
+    assert(h->capacity == CAPACITY);
+
+    size_t distance = 0;
+    for (size_t i = 0; i < CAPACITY; i++) {
+        if (h->slots[i].state == SLOT_OCCUPIED) {
+            size_t home = bucket_of(h, h->slots[i].key, CAPACITY);
+            distance += (i + CAPACITY - home) % CAPACITY;
+        }
+    }
+    assert(distance < (size_t)N * 8);
+    hm_free(h);
+}
+
+static void test_each_map_gets_its_own_seed(void)
+{
+    hm_test_use_random_seed();
+    hashmap *first = hm_create();
+    hashmap *second = hm_create();
+    assert(first != NULL && second != NULL);
+
+    // Both halves must be random. Each check fails by chance once in 2^64.
+    assert(first->seed[0] != second->seed[0]);
+    assert(first->seed[1] != second->seed[1]);
+    assert(first->seed[0] != first->seed[1]);
+
+    // A map keeps its seed, or its entries could no longer be found.
+    uint64_t seed[2] = { first->seed[0], first->seed[1] };
+    assert(hm_put(first, "key", 1) == HM_OK);
+    assert(hm_reserve(first, 100) == HM_OK);
+    assert(hm_clear(first) == HM_OK);
+    assert(first->seed[0] == seed[0] && first->seed[1] == seed[1]);
+
+    hm_free(first);
+    hm_free(second);
+}
+
+static void test_create_fails_without_random_bytes(void)
+{
+    hm_test_fail_random(1);
+    assert(hm_create() == NULL);
+    hm_test_fail_random(0);
+
+    hashmap *h = hm_create();
+    assert(h != NULL);
+    hm_free(h);
+}
+
 static void run_map_tests(void)
 {
     test_basic_put_get_update();
@@ -995,11 +1072,14 @@ static void run_map_tests(void)
     test_allocation_failure_sweep();
     test_allocation_failures();
     test_null_arguments();
+    test_crafted_keys_do_not_cluster();
 }
 
 int main(void)
 {
     test_siphash_reference_vectors();
+    test_each_map_gets_its_own_seed();
+    test_create_fails_without_random_bytes();
 
     // The layout depends on the seed, so the map tests run with several fixed
     // seeds, which keeps a failure reproducible, and once with random ones.
