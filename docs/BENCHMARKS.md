@@ -51,42 +51,90 @@ operation.
 | `update_short` | Update existing keys at pseudo-random indices | 400,000 |
 | `insert_long_unreserved` | Insert 10,000 keys of 256 bytes without reserving | 10,000 |
 | `lookup_hit_long` | Look up 10,000 present 256-byte keys | 10,000 |
-| `collision_heavy_insert` | Insert 512 keys forced into one bucket of a 1,024-slot table | 512 |
-| `collision_heavy_lookup` | Look up 512 present and 512 absent keys in that collision chain | 1,024 |
+| `crafted_key_insert` | Insert 512 crafted keys into a 1,024-slot table | 512 |
+| `crafted_key_lookup` | Look up 512 present and 512 absent crafted keys | 1,024 |
 | `delete_reinsert_churn` | Remove and reinsert 20,000 keys for 20 rounds | 800,000 |
 | `compact_after_deletion` | Compact a 65,536-slot map holding 24,000 tombstones and 24,000 live entries | 1 |
+
+The crafted keys were chosen to share one bucket under the unseeded FNV-1a
+hash that openhash 1.0 used. Under the current SipHash-2-4 hash with a random
+seed per map, they spread across the table. The crafted-key benchmarks
+therefore measure how crafted keys behave now, not a collision chain.
 
 For `compact_after_deletion`, one operation is reported, so the
 `ns_per_op` column is the total time for one call in nanoseconds.
 
 ## Recorded results
 
-Environment for the recorded run:
+Environment for the recorded runs:
 
 - Date: 2026-12-28
-- Machine: x86_64, Intel Core Ultra 7 256V
-- OS: Linux 6.18.48-gentoo-llvm
-- Compiler: GCC 15.3.0 (Gentoo Hardened 15.3.0 p8) 15.3.0
-- Command: `make bench BENCH_RUNS=5` (optimization enabled, `-O2`)
+- Machine: x86_64, Intel Core Ultra 7 256V, 8 logical CPUs
+- OS: Linux 6.18.48-gentoo-llvm, musl libc
+- Compiler: GCC 15.3.0 (Gentoo Hardened 15.3.0 p8)
+- Build: `cc -std=c11 -Wall -Wextra -Wpedantic -O2 -g` on
+  `bench/bench_hashmap.c` and `hashmap.c`, the same flags as `make bench`
+- Load: other jobs were running on the machine. The one-minute load average
+  before each invocation was between 5.9 and 7.2 on the 8 CPUs.
 
-| Benchmark | Median ms | Operations | ns/op |
-| --- | ---: | ---: | ---: |
-| `insert_short_unreserved` | 15.698 | 100,000 | 156.98 |
-| `insert_short_reserved` | 7.965 | 100,000 | 79.65 |
-| `lookup_hit_short` | 2.097 | 100,000 | 20.97 |
-| `lookup_miss_short` | 2.019 | 100,000 | 20.19 |
-| `update_short` | 18.380 | 400,000 | 45.95 |
-| `insert_long_unreserved` | 10.286 | 10,000 | 1,028.63 |
-| `lookup_hit_long` | 4.689 | 10,000 | 468.87 |
-| `collision_heavy_insert` | 0.378 | 512 | 738.07 |
-| `collision_heavy_lookup` | 0.966 | 1,024 | 942.96 |
-| `delete_reinsert_churn` | 63.896 | 800,000 | 79.87 |
-| `compact_after_deletion` | 1.334 | 1 | 1,333,713.53 |
+Method: the "FNV-1a" column is commit `71a9e9e`, the last commit before
+SipHash, and the "SipHash-2-4" column is `hashmap.c` from `a2e8817`. Both
+were built from `git archive` copies in a scratch directory and ran the same
+renamed benchmark source. Each run was one invocation with `BENCH_RUNS=5`.
+Invocations alternated between the two builds in ten pairs, and the order
+within each pair flipped. Each figure is the median over the ten invocations
+of each invocation's median.
+
+A first pass of ten pairs, run while the load average reached 8.2, showed
+up to 2.2 times spread on one FNV-1a row, so the comparison was repeated. The
+repeat is recorded here. Its medians were within 3 percent of the first pass
+on every row.
+
+| Benchmark | Operations | FNV-1a median ms | SipHash-2-4 median ms | FNV-1a ns/op | SipHash-2-4 ns/op | Change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `insert_short_unreserved` | 100,000 | 15.273 | 19.869 | 152.73 | 198.69 | +30.1 percent |
+| `insert_short_reserved` | 100,000 | 8.149 | 10.450 | 81.50 | 104.50 | +28.2 percent |
+| `lookup_hit_short` | 100,000 | 2.114 | 4.075 | 21.14 | 40.75 | +92.8 percent |
+| `lookup_miss_short` | 100,000 | 2.048 | 4.219 | 20.48 | 42.19 | +106.0 percent |
+| `update_short` | 400,000 | 18.371 | 26.352 | 45.92 | 65.89 | +43.5 percent |
+| `insert_long_unreserved` | 10,000 | 10.239 | 7.197 | 1,023.82 | 719.67 | -29.7 percent |
+| `lookup_hit_long` | 10,000 | 4.636 | 3.202 | 463.65 | 320.16 | -30.9 percent |
+| `crafted_key_insert` | 512 | 0.372 | 0.043 | 727.36 | 84.75 | -88.3 percent |
+| `crafted_key_lookup` | 1,024 | 0.961 | 0.041 | 938.19 | 39.70 | -95.8 percent |
+| `delete_reinsert_churn` | 800,000 | 62.605 | 75.369 | 78.26 | 94.21 | +20.4 percent |
+| `compact_after_deletion` | 1 | 1.267 | 1.614 | 1,267,313.96 | 1,613,974.57 | +27.4 percent |
+
+Negative changes are faster and positive changes are slower.
+
+Reading the table:
+
+- Short keys are slower. Lookups of 7-byte keys went from about 21 ns to about
+  41 ns for hits and from about 20 ns to about 42 ns for misses. Short-key
+  inserts and updates cost 28 to 43 percent more. SipHash-2-4 does more work
+  per short key than FNV-1a, and this is the cost of the protection.
+- Long keys are faster. A 256-byte lookup fell from about 464 ns to about
+  320 ns, and long-key inserts were 30 percent faster. FNV-1a multiplies once
+  per byte, while SipHash-2-4 consumes 8 bytes per compression round. That is
+  the likely reason; the code was not profiled to confirm it.
+- The crafted-key rows show the intended effect. Under FNV-1a, these 512 keys
+  formed one collision chain and cost about 730 ns per insert and about 940 ns
+  per lookup. Under SipHash-2-4 they spread out, and the same operations take
+  about 85 ns and 40 ns. These rows show that crafted keys no longer cluster.
+  They do not show a general speedup.
+- `compact_after_deletion` is 27 percent slower because compaction rehashes
+  24,000 live keys, and each key now costs more to hash. `delete_reinsert_churn`
+  is 20 percent slower for the same reason.
 
 These values are a single-machine snapshot and will vary with compiler,
 optimization flags, CPU frequency, and system load.
 
 ## Power-of-two masking comparison
+
+These measurements were taken with the FNV-1a hash, before the change to
+SipHash-2-4. The masking still applies to the current code, but the hash
+changed, so the collision rows below describe the old FNV-1a crafted keys
+(then named `collision_heavy_insert` and `collision_heavy_lookup`). They do not
+describe the current code. Use the recorded results above for current numbers.
 
 The implementation uses power-of-two capacities and bucket masking instead of
 integer modulo in the probe and rehash loops:
@@ -111,8 +159,8 @@ operation; they are paired samples, not a rigorous statistical benchmark.
 | `update_short` | 51.30 | 46.08 | 10.2 percent lower |
 | `insert_long_unreserved` | 1,046.61 | 1,020.67 | 2.5 percent lower |
 | `lookup_hit_long` | 479.20 | 463.65 | 3.2 percent lower |
-| `collision_heavy_insert` | 2,029.82 | 737.61 | 63.7 percent lower |
-| `collision_heavy_lookup` | 2,915.74 | 936.68 | 67.9 percent lower |
+| `collision_heavy_insert` (now `crafted_key_insert`) | 2,029.82 | 737.61 | 63.7 percent lower |
+| `collision_heavy_lookup` (now `crafted_key_lookup`) | 2,915.74 | 936.68 | 67.9 percent lower |
 | `delete_reinsert_churn` | 97.84 | 77.91 | 20.4 percent lower |
 | `compact_after_deletion` | 1,314,878.46 | 1,226,186.75 | noise, same algorithm |
 
@@ -122,6 +170,6 @@ because modulo operations are replaced by bitwise masks inside the probe loop.
 `compact_after_deletion` rehashes once and its values are dominated by
 call-to-call noise; both versions perform the same amount of work.
 
-The load threshold, initial capacity, growth factor, hash function, and
-tombstone policy were left unchanged. Any further tuning should be justified
-by similar measurements rather than assumption.
+The load threshold, initial capacity, growth factor, and tombstone policy were
+left unchanged. The hash function changed in the SipHash-2-4 commit. Any further
+tuning should be justified by similar measurements rather than assumption.

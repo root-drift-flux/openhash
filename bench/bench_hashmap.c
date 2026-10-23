@@ -71,8 +71,13 @@ static uint64_t fnv1a(const char *key)
     return hash;
 }
 
-static void find_bucket_keys(char (*keys)[32], unsigned count, size_t capacity,
-                             size_t bucket)
+/*
+ * These keys share a bucket only under the unseeded FNV-1a hash that openhash
+ * 1.0 used. The crafted-key benchmarks still use them with the current
+ * SipHash seeds, so they show that crafted keys no longer cluster.
+ */
+static void find_fnv_bucket_keys(char (*keys)[32], unsigned count,
+                                 size_t capacity, size_t bucket)
 {
     unsigned found = 0;
     for (unsigned i = 0; found < count; i++) {
@@ -299,11 +304,11 @@ static bench_result bench_lookup_hit_long(void)
     return (bench_result){ elapsed, N, checksum };
 }
 
-static bench_result bench_collision_heavy_insert(void)
+static bench_result bench_crafted_key_insert(void)
 {
     enum { N = 512, TOTAL = 1024, CAPACITY = 1024, BUCKET = 1023 };
     char (*all)[32] = xmalloc(TOTAL * sizeof(*all));
-    find_bucket_keys(all, TOTAL, CAPACITY, BUCKET);
+    find_fnv_bucket_keys(all, TOTAL, CAPACITY, BUCKET);
 
     hashmap *h = hm_create();
     if (h == NULL) {
@@ -323,11 +328,11 @@ static bench_result bench_collision_heavy_insert(void)
     return (bench_result){ elapsed, N, checksum };
 }
 
-static bench_result bench_collision_heavy_lookup(void)
+static bench_result bench_crafted_key_lookup(void)
 {
     enum { N = 512, TOTAL = 1024, CAPACITY = 1024, BUCKET = 1023 };
     char (*all)[32] = xmalloc(TOTAL * sizeof(*all));
-    find_bucket_keys(all, TOTAL, CAPACITY, BUCKET);
+    find_fnv_bucket_keys(all, TOTAL, CAPACITY, BUCKET);
 
     hashmap *h = hm_create();
     if (h == NULL) {
@@ -484,8 +489,8 @@ int main(int argc, char **argv)
         { "update_short", bench_update_short },
         { "insert_long_unreserved", bench_insert_long_unreserved },
         { "lookup_hit_long", bench_lookup_hit_long },
-        { "collision_heavy_insert", bench_collision_heavy_insert },
-        { "collision_heavy_lookup", bench_collision_heavy_lookup },
+        { "crafted_key_insert", bench_crafted_key_insert },
+        { "crafted_key_lookup", bench_crafted_key_lookup },
         { "delete_reinsert_churn", bench_delete_reinsert_churn },
         { "compact_after_deletion", bench_compact_after_deletion },
     };
