@@ -24,9 +24,19 @@ API and internal state. It covers:
 - Deterministic allocation-failure sweeps for create, insert, resize, reserve,
   tombstone reuse, and compact
 - `NULL` argument handling
+- SipHash-2-4 reference vectors: the 64 published messages, of lengths 0 to 63
+  bytes, under the published key bytes 00 to 0f
+- Crafted keys: 512 keys that share one bucket under the old FNV-1a hash must
+  spread out in a 1,024-slot table, with total probe distance under 8 per key
+- Seeds: two maps get different seeds, a map keeps its seed through clear and
+  growth, and `hm_create` returns `NULL` when no random bytes are available
 
 Because the internal test is built with `OPENHASH_TESTING`, allocation
 wrappers can simulate failure after an exact number of successful allocations.
+The same build fixes the seed through `hm_test_fix_seed`. Every map test runs
+with 16 fixed seeds, so a layout-dependent failure reproduces, and then once
+with random seeds. The random run prints no seed, so a failure there cannot be
+replayed from the output. The fixed-seed runs exercise the same operations.
 
 ### Public API model test
 
@@ -47,6 +57,10 @@ command line:
 Failures print the active seed and the failed requirement. Seeds must be
 nonzero 32-bit values, with leading zeroes or `0x` accepted by `strtoull`.
 
+This test includes only the public header, so it cannot fix a map seed. Each
+map it creates gets a random seed. The printed seed therefore reproduces the
+operation sequence but not the table layout, which changes from run to run.
+
 ### Stress harness
 
 `tests/stress_hashmap.c` runs a long randomized model test over 1,024 keys. The
@@ -59,7 +73,10 @@ make stress
 ```
 
 Operations include puts, removes, gets, contains, reserve, compact, clear, and
-periodic full verification of every model key and `hm_foreach`. It is not part
+periodic full verification of every model key and `hm_foreach`. Like the API
+model test, it uses random map seeds, so the printed seed reproduces the
+operations but not the table layout. It prints the seed on success and on
+failure. It is not part
 of the default test target because it is intentionally long-running. It can
 also be built through CMake with `-DOPENHASH_BUILD_STRESS=ON`.
 
@@ -75,8 +92,15 @@ compaction operations and at the end of each input. Seed corpus files live in
 
 - `basic`: simple put/get/contains/compact/clear/foreach operations
 - `unusual_keys`: empty, long, UTF-8, and high-bit bytes
-- `collision_wrap`: many keys forced into the same bucket at wraparound
+- `collision_wrap`: 20 keys that share the last slot of a 32-slot table. Replayed
+  with the fuzzer's seed, the longest probe is 19 slots and 19 keys wrap past
+  the end of the table
 - `retain_reserve`: reserve, clear, and reinsertion sequences
+
+The fuzzer fixes the map seed to 0,0 through `hm_test_fix_seed`, so every input
+replays the same layout. The Make and CMake builds define `OPENHASH_TESTING`
+for that hook. The keys in `collision_wrap` collide only under that seed. If the
+hash or the fuzzer seed changes, regenerate the file.
 
 Run a bounded fuzz session with Clang:
 

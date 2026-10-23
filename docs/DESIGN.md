@@ -35,6 +35,7 @@ struct hashmap {
     size_t capacity; /* Always a nonzero power of two. */
     size_t count;
     size_t tombstones;
+    uint64_t seed[2]; /* Random hash key, fixed for the life of the map. */
 };
 ```
 
@@ -67,17 +68,23 @@ The implementation maintains these invariants:
 
 ## Hashing and probing
 
-Hashing is deterministic 64-bit FNV-1a using fixed-width `uint64_t` constants:
+Hashing is SipHash-2-4 with 64-bit words and a 128-bit key. The key is the
+map's `seed`, which `hm_create` fills from the operating system: `getentropy`
+on Linux and macOS, and `rand_s` on Windows. The seed is fixed for the life of
+the map, so every key keeps the same hash through resizes. Two maps use
+different seeds, so their probe layouts and iteration orders differ. Seeds
+also change from run to run, so the same keys produce different layouts in
+different runs.
 
-- Offset basis: `14695981039346656037`
-- Prime: `1099511628211`
+An attacker who does not know the seed cannot choose keys that collide, which
+is what made unseeded FNV-1a vulnerable. SipHash is a keyed hash, not a
+cryptographic hash of the data, and the seed does not protect against code that
+can read the process memory.
 
 Because every capacity is a power of two, bucket selection is
 `(size_t)hash & (capacity - 1)` and linear probe steps use
 `(index + 1) & (capacity - 1)`. This avoids integer division in the probe
-loop. The design does not use a random hash seed, so the distribution is good
-for ordinary keys but the hash is not collision-resistant against adversarial
-input.
+loop.
 
 A probe walks forward from the initial bucket, wrapping at the end of the slot
 array:
@@ -97,10 +104,11 @@ when an existing entry lies beyond a tombstone.
 
 ### Creation and destruction
 
-`hm_create` allocates the `hashmap` and a zeroed array of 16 slots. A `calloc`
-result has `SLOT_EMPTY` state, which is zero by definition of the enum. If
-either allocation fails, the partially created map is freed and `NULL` is
-returned.
+`hm_create` allocates the `hashmap`, fills its seed from the operating system,
+and then allocates a zeroed array of 16 slots. A `calloc` result has
+`SLOT_EMPTY` state, which is zero by definition of the enum. If the seed cannot
+be obtained or either allocation fails, the partially created map is freed and
+`NULL` is returned. A predictable fallback seed is never used.
 
 `hm_free` releases every owned key in occupied slots, then the slot array and
 the map. Passing `NULL` is allowed.
@@ -130,7 +138,8 @@ the table.
 ### Resizing and rehashing
 
 `hm_resize` allocates a new zeroed slot array with `calloc`, rehashes every
-occupied slot into it, and only then frees the old array and updates the map.
+occupied slot into it with the map's existing seed, and only then frees the old
+array and updates the map.
 The old map is therefore untouched if allocation fails. Rehashing preserves
 the owned key pointers and clears all tombstones. The function checks the
 requested capacity against `SIZE_MAX / sizeof(slot)` before allocating.
@@ -169,8 +178,14 @@ map during traversal. Passing a `NULL` context is allowed.
 
 The library compiles with ISO C11 and checks at compile time that bytes have
 8 bits and that an exact 64-bit unsigned type (`uint64_t`) exists. It uses
-`UINT64_C` for the FNV-1a constants so the algorithm does not depend on the
-width of `unsigned long` or `size_t`.
+`UINT64_C` for the SipHash constants so the hash does not depend on the width
+of `unsigned long` or `size_t`. The message words are read byte by byte in
+little-endian order, so the hash value does not depend on the host's byte
+order.
+
+The only platform calls fill the seed: `getentropy` on Linux and macOS, and
+`rand_s` on Windows. A host that is neither Windows nor Unix-like stops
+compilation with an error.
 
 Every public function that takes a map validates required pointers and
 returns a documented status for invalid arguments. Allocation and capacity
@@ -194,5 +209,12 @@ rehash.
 
 Using a power-of-two capacity allows masking instead of modulo in the probe
 loop. Benchmarks in `docs/BENCHMARKS.md` record the measured effect of that
-choice. The capacity still doubles at the same load threshold; no load factor
+choice.
+
+SipHash-2-4 costs more per short key than the FNV-1a hash it replaced, which
+the benchmarks show. In return, a caller's keys cannot be chosen to fill one
+bucket without knowing the map's seed. Lookups of 256-byte keys are faster
+than they were with FNV-1a.
+
+The capacity still doubles at the same load threshold; no load factor
 change was made without measurements.

@@ -12,16 +12,17 @@ A small string-to-`int` hash map library written in ISO C11. It uses open addres
 - Opaque public map type
 - Status codes that distinguish invalid input, missing keys, allocation failure, and capacity limits
 - Size, contains, clear, reserve, compaction, and callback traversal operations
-- Standard C11 with no POSIX extensions or external runtime dependencies
+- SipHash-2-4 hashing with a random 128-bit seed for each map
+- Standard C11 with no external runtime dependencies; platform calls only fetch random seed bytes
 - Supports empty, long, UTF-8, and high-bit byte string keys without embedded NUL bytes
 
 ## Requirements and portability
 
-The supported baseline is a hosted ISO C11 implementation with 8-bit bytes and an exact 64-bit unsigned integer type (`uint64_t`). Compilation stops with an error if either requirement is unavailable. The source avoids POSIX and platform-specific APIs. The provided CI workflow builds and tests the project with GCC, Clang, and MSVC on Linux, macOS, and Windows.
+The supported baseline is a hosted ISO C11 implementation with 8-bit bytes and an exact 64-bit unsigned integer type (`uint64_t`). Compilation stops with an error if either requirement is unavailable. The only platform-specific code draws random seed bytes: `getentropy` on Linux and macOS, and `rand_s` on Windows. Linux needs glibc 2.25 or later, or musl. The provided CI workflow builds and tests with GCC and Clang on Linux, Clang on Intel macOS, MSVC on Windows, and GCC for 32-bit Linux.
 
 The library is not internally synchronized. Callers must provide external synchronization if a map is shared between threads.
 
-Hashing uses deterministic 64-bit FNV-1a. It provides good general-purpose distribution but is not collision-resistant and should not be treated as protection against adversarial keys.
+Keys are hashed with SipHash-2-4 using a 128-bit seed. `hm_create` draws the seed from the operating system, and each map keeps its own seed for its whole life. The probe layout and iteration order therefore differ between maps and between runs. `hm_create` returns `NULL` when no random bytes are available, because a predictable seed would give no protection. SipHash is a keyed hash, so an attacker who does not know the seed cannot choose keys that collide. It is not a cryptographic hash of the data, and the seed does not protect against code that can read the process memory.
 
 ## Public API
 
@@ -53,7 +54,7 @@ typedef void (*hm_visit_fn)(const char *key, int value, void *context);
 
 | Function | Behavior |
 | --- | --- |
-| `hashmap *hm_create(void)` | Creates an empty map. Returns `NULL` if allocation fails. |
+| `hashmap *hm_create(void)` | Creates an empty map with its own random seed. Returns `NULL` if allocation fails or the operating system cannot provide random bytes. |
 | `void hm_free(hashmap *h)` | Frees the map and all owned keys. Accepts `NULL`. |
 | `size_t hm_size(const hashmap *h)` | Returns the number of live entries, or `0` when `h` is `NULL`. |
 | `int hm_contains(const hashmap *h, const char *key)` | Returns `1` if present, `0` if absent, and `-1` for invalid arguments. |
@@ -63,7 +64,7 @@ typedef void (*hm_visit_fn)(const char *key, int value, void *context);
 | `hm_status hm_clear(hashmap *h)` | Frees all owned keys and empties the map while retaining its allocated slot array. |
 | `hm_status hm_reserve(hashmap *h, size_t min_entries)` | Ensures capacity for at least `min_entries` live entries at the growth threshold. Never shrinks. May clear tombstones when needed for headroom. |
 | `hm_status hm_compact(hashmap *h)` | Rehashes at the current capacity to remove tombstones without shrinking. Preserves live entries, does not allocate when there are no tombstones, and leaves the map unchanged if allocation fails. |
-| `hm_status hm_foreach(const hashmap *h, hm_visit_fn visit, void *context)` | Calls `visit` for each live entry in unspecified order. |
+| `hm_status hm_foreach(const hashmap *h, hm_visit_fn visit, void *context)` | Calls `visit` for each live entry in unspecified order. The order differs between maps and between runs. |
 
 Keys are compared as NUL-terminated byte strings. Embedded NUL bytes are not supported. `hm_put` copies each new key, and the map frees that copy on removal, clear, or destruction.
 
@@ -147,6 +148,6 @@ Set `-DOPENHASH_BUILD_TESTS=OFF` to disable test targets when embedding the proj
 
 ## Testing
 
-The default test suite combines internal tests with a seeded randomized model test. It covers probing, collisions, wraparound, tombstone reuse, resizing, reserve and compaction behavior, clearing, iteration, key ownership, empty, long, UTF-8, and high-byte keys, error statuses, and allocation failures. Stress, fuzzer, sanitizer, Valgrind, coverage, package-consumer, and formatting or static-analysis checks are also available. CI runs the build matrix with warnings as errors, sanitizer, coverage, quality, bounded fuzzing, package-consumer, and 32-bit Linux jobs.
+The default test suite combines internal tests with randomized model tests. The model tests give each map a random seed, so a printed seed reproduces the operations but not the table layout. The suite covers probing, collisions, wraparound, tombstone reuse, resizing, reserve and compaction behavior, clearing, iteration, key ownership, empty, long, UTF-8, and high-byte keys, error statuses, and allocation failures. Stress, fuzzer, sanitizer, Valgrind, coverage, package-consumer, and formatting or static-analysis checks are also available. CI runs the build matrix with warnings as errors, sanitizer, coverage, quality, bounded fuzzing, package-consumer, and 32-bit Linux jobs.
 
 See [docs/TESTING.md](docs/TESTING.md) for test layers and commands, [docs/DESIGN.md](docs/DESIGN.md) for implementation details, and [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for benchmark methodology and recorded results.
