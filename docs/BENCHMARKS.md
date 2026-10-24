@@ -87,8 +87,8 @@ of each invocation's median.
 
 A first pass of ten pairs, run while the load average reached 8.2, showed
 up to 2.2 times spread on one FNV-1a row, so the comparison was repeated. The
-repeat is recorded here. Its medians were within 3 percent of the first pass
-on every row.
+repeat is recorded here. Its medians were within 5 percent of the first pass
+on every row. The largest difference was 4.7 percent, on `update_short`.
 
 | Benchmark | Operations | FNV-1a median ms | SipHash-2-4 median ms | FNV-1a ns/op | SipHash-2-4 ns/op | Change |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -121,9 +121,10 @@ Reading the table:
   per lookup. Under SipHash-2-4 they spread out, and the same operations take
   about 85 ns and 40 ns. These rows show that crafted keys no longer cluster.
   They do not show a general speedup.
-- `compact_after_deletion` is 27 percent slower because compaction rehashes
-  24,000 live keys, and each key now costs more to hash. `delete_reinsert_churn`
-  is 20 percent slower for the same reason.
+- `compact_after_deletion` is 27 percent slower. Compaction rehashes 24,000
+  live keys, so its time follows the per-key hash cost. `delete_reinsert_churn`
+  is 20 percent slower, which is consistent with the same cause. Neither
+  explanation was profiled.
 
 These values are a single-machine snapshot and will vary with compiler,
 optimization flags, CPU frequency, and system load.
