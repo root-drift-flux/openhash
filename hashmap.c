@@ -1,28 +1,33 @@
 /*
- * The random source below is not part of ISO C. These macros make the platform
- * headers declare it when the compiler runs in strict C11 mode.
+ * rand_s is declared by <stdlib.h> only when _CRT_RAND_S is defined before the
+ * first include. Unix systems get getentropy from a declaration below instead
+ * of a feature macro, because a feature macro would replace the POSIX level a
+ * consumer asked for with -D_POSIX_C_SOURCE.
  */
 /* NOLINTBEGIN(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp) */
-#if defined(_WIN32)
-#ifndef _CRT_RAND_S
+#if defined(_WIN32) && !defined(_CRT_RAND_S)
 #define _CRT_RAND_S
-#endif
-#elif !defined(_DEFAULT_SOURCE)
-#define _DEFAULT_SOURCE
 #endif
 /* NOLINTEND(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp) */
 
 #include <limits.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(__APPLE__)
+#if defined(_WIN32)
+/* rand_s is declared by <stdlib.h> above. */
+#elif defined(__APPLE__)
 #include <sys/types.h>
 #include <sys/random.h>
 #elif defined(__unix__)
-#include <unistd.h>
-#elif !defined(_WIN32)
+/*
+ * glibc and musl declare getentropy in <sys/random.h> or <unistd.h>, but only
+ * when feature macros enable it. This declaration has the same signature.
+ */
+int getentropy(void *buffer, size_t length);
+#else
 #error "openhash requires rand_s or getentropy to seed its hash"
 #endif
 
