@@ -481,7 +481,7 @@ int main(int argc, char **argv)
         runs = (int)value;
     }
 
-    static const benchmark benchmarks[] = {
+    static const struct benchmark benchmarks[] = {
         { "insert_short_unreserved", bench_insert_short_unreserved },
         { "insert_short_reserved", bench_insert_short_reserved },
         { "lookup_hit_short", bench_lookup_hit_short },
