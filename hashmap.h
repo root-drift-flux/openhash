@@ -8,15 +8,15 @@ extern "C" {
 #endif
 
 /* Opaque string-to-int map. Keys are NUL-terminated and owned by the map. */
-typedef struct hashmap hashmap;
+struct hashmap;
 
-typedef enum {
+enum hm_status {
     HM_OK = 0,
     HM_NOT_FOUND = 1,
     HM_INVALID_ARGUMENT = -1,
     HM_OUT_OF_MEMORY = -2,
     HM_CAPACITY_OVERFLOW = -3
-} hm_status;
+};
 
 /*
  * Visits one live entry during hm_foreach. key is borrowed for the duration
@@ -28,23 +28,23 @@ typedef void (*hm_visit_fn)(const char *key, int value, void *context);
  * Creates an empty map with its own random hash seed. Returns NULL when
  * allocation fails or the operating system cannot provide random bytes.
  */
-hashmap *hm_create(void);
+struct hashmap *hm_create(void);
 
 /* Frees the map and all owned keys. Passing NULL is allowed. */
-void hm_free(hashmap *h);
+void hm_free(struct hashmap *h);
 
 /* Returns the live entry count, or 0 when h is NULL. */
-size_t hm_size(const hashmap *h);
+size_t hm_size(const struct hashmap *h);
 
 /* Returns 1 when found, 0 when absent, and -1 when h or key is NULL. */
-int hm_contains(const hashmap *h, const char *key);
+int hm_contains(const struct hashmap *h, const char *key);
 
 /*
  * Returns HM_OK and writes *out_value when found.
  * Returns HM_NOT_FOUND without changing *out_value when absent.
  * Returns HM_INVALID_ARGUMENT when h, key, or out_value is NULL.
  */
-hm_status hm_get(const hashmap *h, const char *key, int *out_value);
+enum hm_status hm_get(const struct hashmap *h, const char *key, int *out_value);
 
 /*
  * Inserts or updates an entry and copies key.
@@ -52,20 +52,20 @@ hm_status hm_get(const hashmap *h, const char *key, int *out_value);
  * A failed insertion does not add or update the entry. Allocation can fail
  * after an internal resize, so the layout and tombstone count may change.
  */
-hm_status hm_put(hashmap *h, const char *key, int value);
+enum hm_status hm_put(struct hashmap *h, const char *key, int value);
 
 /*
  * Removes an existing entry and frees its owned key.
  * Returns HM_INVALID_ARGUMENT when h or key is NULL.
  * Returns HM_NOT_FOUND when key is absent.
  */
-hm_status hm_remove(hashmap *h, const char *key);
+enum hm_status hm_remove(struct hashmap *h, const char *key);
 
 /*
  * Frees all owned keys and empties the map while retaining allocated storage.
  * Returns HM_INVALID_ARGUMENT when h is NULL.
  */
-hm_status hm_clear(hashmap *h);
+enum hm_status hm_clear(struct hashmap *h);
 
 /*
  * Ensures capacity for at least min_entries live entries at the growth
@@ -73,7 +73,7 @@ hm_status hm_clear(hashmap *h);
  * Returns HM_INVALID_ARGUMENT when h is NULL.
  * Returns HM_CAPACITY_OVERFLOW when that capacity cannot be represented.
  */
-hm_status hm_reserve(hashmap *h, size_t min_entries);
+enum hm_status hm_reserve(struct hashmap *h, size_t min_entries);
 
 /*
  * Rehashes the map at its current capacity to remove tombstones without
@@ -82,7 +82,7 @@ hm_status hm_reserve(hashmap *h, size_t min_entries);
  * when replacement storage cannot be allocated, and HM_INVALID_ARGUMENT when
  * h is NULL. Successful compaction takes O(capacity) time plus key hashing.
  */
-hm_status hm_compact(hashmap *h);
+enum hm_status hm_compact(struct hashmap *h);
 
 /*
  * Visits every live entry in unspecified order. The map is read-only during
@@ -90,7 +90,8 @@ hm_status hm_compact(hashmap *h);
  * context is passed to visit unchanged and may be NULL.
  * Returns HM_INVALID_ARGUMENT when h or visit is NULL.
  */
-hm_status hm_foreach(const hashmap *h, hm_visit_fn visit, void *context);
+enum hm_status hm_foreach(const struct hashmap *h, hm_visit_fn visit,
+                          void *context);
 
 #ifdef __cplusplus
 }

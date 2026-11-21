@@ -45,15 +45,16 @@ static void visit_sum(const char *key, int value, void *context)
     totals->sum += value;
 }
 
-static void verify_all(const hashmap *h, char keys[][32], const int present[],
-                       const int expected[], size_t model_size)
+static void verify_all(const struct hashmap *h, char keys[][32],
+                       const int present[], const int expected[],
+                       size_t model_size)
 {
     CHECK(hm_size(h) == model_size);
 
     long long model_sum = 0;
     for (unsigned i = 0; i < STRESS_KEY_COUNT; i++) {
         int value = 0x13572468;
-        hm_status status = hm_get(h, keys[i], &value);
+        enum hm_status status = hm_get(h, keys[i], &value);
         if (present[i]) {
             CHECK(status == HM_OK);
             CHECK(value == expected[i]);
@@ -122,7 +123,7 @@ int main(int argc, char **argv)
         snprintf(keys[i], sizeof(keys[i]), "stress-key-%u", i);
     }
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     CHECK(h != NULL);
 
     uint32_t random_state = seed;
@@ -141,7 +142,7 @@ int main(int argc, char **argv)
             }
             expected[index] = value;
         } else if (operation < 75) {
-            hm_status status = hm_remove(h, keys[index]);
+            enum hm_status status = hm_remove(h, keys[index]);
             if (present[index]) {
                 CHECK(status == HM_OK);
                 present[index] = 0;
@@ -151,7 +152,7 @@ int main(int argc, char **argv)
             }
         } else if (operation < 87) {
             int value = 0x13572468;
-            hm_status status = hm_get(h, keys[index], &value);
+            enum hm_status status = hm_get(h, keys[index], &value);
             if (present[index]) {
                 CHECK(status == HM_OK);
                 CHECK(value == expected[index]);

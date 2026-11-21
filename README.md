@@ -27,15 +27,15 @@ Keys are hashed with SipHash-2-4 using a 128-bit seed. `hm_create` draws the see
 ## Public API
 
 ```c
-typedef struct hashmap hashmap;
+struct hashmap;
 
-typedef enum {
+enum hm_status {
     HM_OK = 0,
     HM_NOT_FOUND = 1,
     HM_INVALID_ARGUMENT = -1,
     HM_OUT_OF_MEMORY = -2,
     HM_CAPACITY_OVERFLOW = -3
-} hm_status;
+};
 
 typedef void (*hm_visit_fn)(const char *key, int value, void *context);
 ```
@@ -54,17 +54,17 @@ typedef void (*hm_visit_fn)(const char *key, int value, void *context);
 
 | Function | Behavior |
 | --- | --- |
-| `hashmap *hm_create(void)` | Creates an empty map with its own random seed. Returns `NULL` if allocation fails or the operating system cannot provide random bytes. |
-| `void hm_free(hashmap *h)` | Frees the map and all owned keys. Accepts `NULL`. |
-| `size_t hm_size(const hashmap *h)` | Returns the number of live entries, or `0` when `h` is `NULL`. |
-| `int hm_contains(const hashmap *h, const char *key)` | Returns `1` if present, `0` if absent, and `-1` for invalid arguments. |
-| `hm_status hm_get(const hashmap *h, const char *key, int *out_value)` | Stores the value and returns `HM_OK` when found. Returns `HM_NOT_FOUND` when absent and leaves `*out_value` unchanged. |
-| `hm_status hm_put(hashmap *h, const char *key, int value)` | Inserts or updates an entry. Copies the key. Returns a status value. |
-| `hm_status hm_remove(hashmap *h, const char *key)` | Removes an entry and frees its owned key. |
-| `hm_status hm_clear(hashmap *h)` | Frees all owned keys and empties the map while retaining its allocated slot array. |
-| `hm_status hm_reserve(hashmap *h, size_t min_entries)` | Ensures capacity for at least `min_entries` live entries at the growth threshold. Never shrinks. May clear tombstones when needed for headroom. |
-| `hm_status hm_compact(hashmap *h)` | Rehashes at the current capacity to remove tombstones without shrinking. Preserves live entries, does not allocate when there are no tombstones, and leaves the map unchanged if allocation fails. |
-| `hm_status hm_foreach(const hashmap *h, hm_visit_fn visit, void *context)` | Calls `visit` for each live entry in unspecified order. The order differs between maps and between runs. |
+| `struct hashmap *hm_create(void)` | Creates an empty map with its own random seed. Returns `NULL` if allocation fails or the operating system cannot provide random bytes. |
+| `void hm_free(struct hashmap *h)` | Frees the map and all owned keys. Accepts `NULL`. |
+| `size_t hm_size(const struct hashmap *h)` | Returns the number of live entries, or `0` when `h` is `NULL`. |
+| `int hm_contains(const struct hashmap *h, const char *key)` | Returns `1` if present, `0` if absent, and `-1` for invalid arguments. |
+| `enum hm_status hm_get(const struct hashmap *h, const char *key, int *out_value)` | Stores the value and returns `HM_OK` when found. Returns `HM_NOT_FOUND` when absent and leaves `*out_value` unchanged. |
+| `enum hm_status hm_put(struct hashmap *h, const char *key, int value)` | Inserts or updates an entry. Copies the key. Returns a status value. |
+| `enum hm_status hm_remove(struct hashmap *h, const char *key)` | Removes an entry and frees its owned key. |
+| `enum hm_status hm_clear(struct hashmap *h)` | Frees all owned keys and empties the map while retaining its allocated slot array. |
+| `enum hm_status hm_reserve(struct hashmap *h, size_t min_entries)` | Ensures capacity for at least `min_entries` live entries at the growth threshold. Never shrinks. May clear tombstones when needed for headroom. |
+| `enum hm_status hm_compact(struct hashmap *h)` | Rehashes at the current capacity to remove tombstones without shrinking. Preserves live entries, does not allocate when there are no tombstones, and leaves the map unchanged if allocation fails. |
+| `enum hm_status hm_foreach(const struct hashmap *h, hm_visit_fn visit, void *context)` | Calls `visit` for each live entry in unspecified order. The order differs between maps and between runs. |
 
 Keys are compared as NUL-terminated byte strings. Embedded NUL bytes are not supported. `hm_put` copies each new key, and the map frees that copy on removal, clear, or destruction.
 
@@ -84,7 +84,7 @@ During `hm_foreach`, keys are borrowed for the duration of the callback. The map
 
 int main(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         return 1;
     }
@@ -95,7 +95,7 @@ int main(void)
     }
 
     int value = 0;
-    hm_status status = hm_get(h, "cat", &value);
+    enum hm_status status = hm_get(h, "cat", &value);
     if (status == HM_OK) {
         printf("cat = %d\n", value);
     }

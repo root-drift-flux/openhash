@@ -83,7 +83,7 @@ static void check_visit(const char *key, int value, void *context)
     check->sum += value;
 }
 
-static void verify_foreach(const hashmap *h, const model_entry *entries,
+static void verify_foreach(const struct hashmap *h, const model_entry *entries,
                            size_t count)
 {
     foreach_check check;
@@ -103,7 +103,7 @@ static void verify_foreach(const hashmap *h, const model_entry *entries,
     FUZZ_CHECK(check.sum == expected_sum);
 }
 
-static void verify_all(const hashmap *h, const model_entry *entries,
+static void verify_all(const struct hashmap *h, const model_entry *entries,
                        size_t count)
 {
     FUZZ_CHECK(hm_size(h) == count);
@@ -120,7 +120,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     /* A fixed seed makes every input reproducible. See docs/TESTING.md. */
     hm_test_fix_seed(0, 0);
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     FUZZ_CHECK(h != NULL);
 
     model_entry entries[MODEL_CAPACITY];
@@ -151,7 +151,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             }
         } else if (op < 10) {
             int index = model_find(entries, model_count, key);
-            hm_status status = hm_remove(h, key);
+            enum hm_status status = hm_remove(h, key);
             if (index >= 0) {
                 FUZZ_CHECK(status == HM_OK);
                 entries[index] = entries[model_count - 1];
@@ -162,7 +162,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         } else if (op == 10) {
             int value = 0x13572468;
             int index = model_find(entries, model_count, key);
-            hm_status status = hm_get(h, key, &value);
+            enum hm_status status = hm_get(h, key, &value);
             if (index >= 0) {
                 FUZZ_CHECK(status == HM_OK);
                 FUZZ_CHECK(value == entries[index].value);

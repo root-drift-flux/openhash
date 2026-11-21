@@ -70,7 +70,7 @@ static void test_public_queries_and_null_arguments(void)
     assert(hm_foreach(NULL, visit_value, &check) == HM_INVALID_ARGUMENT);
     hm_free(NULL);
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
     assert(hm_contains(h, NULL) == -1);
     assert(hm_get(h, NULL, &value) == HM_INVALID_ARGUMENT);
@@ -105,7 +105,7 @@ static void test_public_queries_and_null_arguments(void)
 
 static void test_iteration_and_string_variants(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     assert(hm_reserve(h, 32) == HM_OK);
@@ -152,7 +152,7 @@ static void test_iteration_and_string_variants(void)
     hm_free(h);
 }
 
-static void verify_random_model(const hashmap *h, char keys[][32],
+static void verify_random_model(const struct hashmap *h, char keys[][32],
                                 const int present[], const int expected[],
                                 size_t model_size)
 {
@@ -161,7 +161,7 @@ static void verify_random_model(const hashmap *h, char keys[][32],
     long long model_sum = 0;
     for (int i = 0; i < RANDOM_KEY_COUNT; i++) {
         int value = 67890;
-        hm_status status = hm_get(h, keys[i], &value);
+        enum hm_status status = hm_get(h, keys[i], &value);
         if (present[i]) {
             REQUIRE(status == HM_OK && value == expected[i]);
             REQUIRE(hm_contains(h, keys[i]) == 1);
@@ -190,7 +190,7 @@ static void test_random_operations_against_model(uint32_t seed)
     }
 
     current_seed = seed;
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     REQUIRE(h != NULL);
 
     uint32_t random_state = seed;
@@ -209,7 +209,7 @@ static void test_random_operations_against_model(uint32_t seed)
             }
             expected[index] = value;
         } else if (operation < 15) {
-            hm_status status = hm_remove(h, keys[index]);
+            enum hm_status status = hm_remove(h, keys[index]);
             if (present[index]) {
                 REQUIRE(status == HM_OK);
                 present[index] = 0;
@@ -219,7 +219,7 @@ static void test_random_operations_against_model(uint32_t seed)
             }
         } else if (operation < 17) {
             int value = 12345;
-            hm_status status = hm_get(h, keys[index], &value);
+            enum hm_status status = hm_get(h, keys[index], &value);
             if (present[index]) {
                 REQUIRE(status == HM_OK && value == expected[index]);
             } else {

@@ -34,7 +34,7 @@ void hm_test_use_random_seed(void);
 
 uint64_t hm_test_siphash24(const uint64_t seed[2], const unsigned char *data,
                            size_t length);
-uint64_t hm_test_hash_key(const hashmap *h, const char *key);
+uint64_t hm_test_hash_key(const struct hashmap *h, const char *key);
 #endif
 
 #endif

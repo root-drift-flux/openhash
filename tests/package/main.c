@@ -2,7 +2,7 @@
 
 int main(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         return 1;
     }

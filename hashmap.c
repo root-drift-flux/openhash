@@ -215,7 +215,7 @@ static uint64_t siphash24(const uint64_t seed[2], const unsigned char *data,
     return v[0] ^ v[1] ^ v[2] ^ v[3];
 }
 
-static uint64_t hash_key(const hashmap *h, const char *key)
+static uint64_t hash_key(const struct hashmap *h, const char *key)
 {
     return siphash24(h->seed, (const unsigned char *)key, strlen(key));
 }
@@ -227,7 +227,7 @@ uint64_t hm_test_siphash24(const uint64_t seed[2], const unsigned char *data,
     return siphash24(seed, data, length);
 }
 
-uint64_t hm_test_hash_key(const hashmap *h, const char *key)
+uint64_t hm_test_hash_key(const struct hashmap *h, const char *key)
 {
     return hash_key(h, key);
 }
@@ -238,7 +238,8 @@ typedef struct {
     int found;
 } probe_result;
 
-static probe_result probe(const hashmap *h, const char *key, uint64_t hash)
+static probe_result probe(const struct hashmap *h, const char *key,
+                          uint64_t hash)
 {
     // Capacity is always a power of two, so masking avoids integer division.
     size_t capacity = h->capacity;
@@ -293,7 +294,7 @@ static int capacity_for_entries(size_t min_entries, size_t *out_capacity)
     return 0;
 }
 
-static hm_status hm_resize(hashmap *h, size_t new_capacity)
+static enum hm_status hm_resize(struct hashmap *h, size_t new_capacity)
 {
     if (new_capacity < h->capacity || new_capacity > SIZE_MAX / sizeof(slot)) {
         return HM_CAPACITY_OVERFLOW;
@@ -324,9 +325,9 @@ static hm_status hm_resize(hashmap *h, size_t new_capacity)
     return HM_OK;
 }
 
-hashmap *hm_create(void)
+struct hashmap *hm_create(void)
 {
-    hashmap *h = HM_MALLOC(sizeof(*h));
+    struct hashmap *h = HM_MALLOC(sizeof(*h));
     if (h == NULL) {
         return NULL;
     }
@@ -349,7 +350,7 @@ hashmap *hm_create(void)
     return h;
 }
 
-void hm_free(hashmap *h)
+void hm_free(struct hashmap *h)
 {
     if (h == NULL) {
         return;
@@ -365,12 +366,12 @@ void hm_free(hashmap *h)
     HM_FREE(h);
 }
 
-size_t hm_size(const hashmap *h)
+size_t hm_size(const struct hashmap *h)
 {
     return h == NULL ? 0 : h->count;
 }
 
-int hm_contains(const hashmap *h, const char *key)
+int hm_contains(const struct hashmap *h, const char *key)
 {
     if (h == NULL || key == NULL) {
         return -1;
@@ -380,7 +381,7 @@ int hm_contains(const hashmap *h, const char *key)
     return result.found ? 1 : 0;
 }
 
-hm_status hm_get(const hashmap *h, const char *key, int *out_value)
+enum hm_status hm_get(const struct hashmap *h, const char *key, int *out_value)
 {
     if (h == NULL || key == NULL || out_value == NULL) {
         return HM_INVALID_ARGUMENT;
@@ -395,7 +396,7 @@ hm_status hm_get(const hashmap *h, const char *key, int *out_value)
     return HM_OK;
 }
 
-hm_status hm_put(hashmap *h, const char *key, int value)
+enum hm_status hm_put(struct hashmap *h, const char *key, int value)
 {
     if (h == NULL || key == NULL) {
         return HM_INVALID_ARGUMENT;
@@ -416,7 +417,7 @@ hm_status hm_put(hashmap *h, const char *key, int value)
         if (h->capacity > SIZE_MAX / 2) {
             return HM_CAPACITY_OVERFLOW;
         }
-        hm_status status = hm_resize(h, h->capacity * 2);
+        enum hm_status status = hm_resize(h, h->capacity * 2);
         if (status != HM_OK) {
             return status;
         }
@@ -447,7 +448,7 @@ hm_status hm_put(hashmap *h, const char *key, int value)
     return HM_OK;
 }
 
-hm_status hm_remove(hashmap *h, const char *key)
+enum hm_status hm_remove(struct hashmap *h, const char *key)
 {
     if (h == NULL || key == NULL) {
         return HM_INVALID_ARGUMENT;
@@ -467,7 +468,7 @@ hm_status hm_remove(hashmap *h, const char *key)
     return HM_OK;
 }
 
-hm_status hm_clear(hashmap *h)
+enum hm_status hm_clear(struct hashmap *h)
 {
     if (h == NULL) {
         return HM_INVALID_ARGUMENT;
@@ -487,7 +488,7 @@ hm_status hm_clear(hashmap *h)
     return HM_OK;
 }
 
-hm_status hm_reserve(hashmap *h, size_t min_entries)
+enum hm_status hm_reserve(struct hashmap *h, size_t min_entries)
 {
     if (h == NULL) {
         return HM_INVALID_ARGUMENT;
@@ -509,7 +510,7 @@ hm_status hm_reserve(hashmap *h, size_t min_entries)
     return HM_OK;
 }
 
-hm_status hm_compact(hashmap *h)
+enum hm_status hm_compact(struct hashmap *h)
 {
     if (h == NULL) {
         return HM_INVALID_ARGUMENT;
@@ -522,7 +523,8 @@ hm_status hm_compact(hashmap *h)
     return hm_resize(h, h->capacity);
 }
 
-hm_status hm_foreach(const hashmap *h, hm_visit_fn visit, void *context)
+enum hm_status hm_foreach(const struct hashmap *h, hm_visit_fn visit,
+                          void *context)
 {
     if (h == NULL || visit == NULL) {
         return HM_INVALID_ARGUMENT;

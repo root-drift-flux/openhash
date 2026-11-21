@@ -28,7 +28,7 @@ static void fail(const char *message)
     exit(1);
 }
 
-static void check_status(hm_status status)
+static void check_status(enum hm_status status)
 {
     if (status != HM_OK) {
         fail("hashmap operation returned an error");
@@ -96,7 +96,7 @@ static bench_result bench_insert_short_unreserved(void)
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
     make_short_keys(keys, N, "k");
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -123,7 +123,7 @@ static bench_result bench_insert_short_reserved(void)
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
     make_short_keys(keys, N, "k");
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -151,7 +151,7 @@ static bench_result bench_lookup_hit_short(void)
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
     make_short_keys(keys, N, "k");
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -182,7 +182,7 @@ static bench_result bench_lookup_miss_short(void)
     make_short_keys(keys, N, "k");
     make_short_keys(missing, N, "m");
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -214,7 +214,7 @@ static bench_result bench_update_short(void)
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
     make_short_keys(keys, N, "k");
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -258,7 +258,7 @@ static bench_result bench_insert_long_unreserved(void)
     char (*keys)[257] = xmalloc(N * sizeof(*keys));
     make_long_keys(keys, N);
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -281,7 +281,7 @@ static bench_result bench_lookup_hit_long(void)
     char (*keys)[257] = xmalloc(N * sizeof(*keys));
     make_long_keys(keys, N);
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -310,7 +310,7 @@ static bench_result bench_crafted_key_insert(void)
     char (*all)[32] = xmalloc(TOTAL * sizeof(*all));
     find_fnv_bucket_keys(all, TOTAL, CAPACITY, BUCKET);
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -334,7 +334,7 @@ static bench_result bench_crafted_key_lookup(void)
     char (*all)[32] = xmalloc(TOTAL * sizeof(*all));
     find_fnv_bucket_keys(all, TOTAL, CAPACITY, BUCKET);
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -368,7 +368,7 @@ static bench_result bench_delete_reinsert_churn(void)
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
     make_short_keys(keys, N, "churn");
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }
@@ -405,7 +405,7 @@ static bench_result bench_compact_after_deletion(void)
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
     make_short_keys(keys, N, "compact");
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fail("hm_create failed");
     }

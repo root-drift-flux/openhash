@@ -7,13 +7,14 @@
 #include <string.h>
 #include "hashmap_internal.h"
 
-static size_t bucket_of(const hashmap *h, const char *key, size_t capacity)
+static size_t bucket_of(const struct hashmap *h, const char *key,
+                        size_t capacity)
 {
     return (size_t)(hm_test_hash_key(h, key) % capacity);
 }
 
 // Finds three distinct keys that all map to the same initial bucket.
-static void find_colliding_keys(const hashmap *h, char keys[3][16],
+static void find_colliding_keys(const struct hashmap *h, char keys[3][16],
                                 size_t capacity)
 {
     for (int i = 0;; i++) {
@@ -42,8 +43,8 @@ static void find_colliding_keys(const hashmap *h, char keys[3][16],
     }
 }
 
-static void find_keys_in_bucket(const hashmap *h, char keys[][16], size_t count,
-                                size_t capacity, size_t bucket)
+static void find_keys_in_bucket(const struct hashmap *h, char keys[][16],
+                                size_t count, size_t capacity, size_t bucket)
 {
     size_t found = 0;
     for (int i = 0; found < count; i++) {
@@ -58,7 +59,8 @@ static void find_keys_in_bucket(const hashmap *h, char keys[][16], size_t count,
 
 // Finds a new key whose probe path reaches an empty slot without seeing a
 // tombstone, so inserting it must grow the table rather than reuse one.
-static void find_key_without_tombstone_on_path(const hashmap *h, char out[16])
+static void find_key_without_tombstone_on_path(const struct hashmap *h,
+                                               char out[16])
 {
     for (int i = 0;; i++) {
         char candidate[16];
@@ -86,7 +88,7 @@ static void find_key_without_tombstone_on_path(const hashmap *h, char out[16])
 
 static void test_basic_put_get_update(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     int value = -1;
@@ -111,7 +113,7 @@ static void test_basic_put_get_update(void)
 
 static void test_remove_and_reinsert(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     int value = -1;
@@ -133,7 +135,7 @@ static void test_remove_and_reinsert(void)
 
 static void test_tombstone_update_does_not_duplicate(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     char keys[3][16];
@@ -170,7 +172,7 @@ static void test_tombstone_update_does_not_duplicate(void)
 
 static void test_resize_and_tombstone_heavy_lookups(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     enum { N = 200 };
@@ -220,7 +222,7 @@ static void test_resize_and_tombstone_heavy_lookups(void)
 
 static void test_resize_clears_tombstones(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     enum { N = 11 };
@@ -256,7 +258,7 @@ static void test_resize_clears_tombstones(void)
 
 static void test_tombstone_reuse_at_threshold_does_not_resize(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     enum { N = 11 };
@@ -290,7 +292,7 @@ static void test_tombstone_reuse_at_threshold_does_not_resize(void)
 
 static void test_key_ownership_and_empty_key(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     char key[16] = "mutable";
@@ -312,7 +314,7 @@ static void test_key_ownership_and_empty_key(void)
 
 static void test_probe_wraparound(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     char keys[4][16];
@@ -347,7 +349,7 @@ static void test_probe_wraparound(void)
 
 static void test_clear_and_reuse(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     assert(hm_put(h, "one", 1) == HM_OK);
@@ -378,7 +380,7 @@ static void test_clear_and_reuse(void)
 
 static void test_reserve_capacity(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     assert(h->capacity == 16);
@@ -427,7 +429,7 @@ static void test_reserve_capacity(void)
 static void test_compact_removes_tombstones(void)
 {
     enum { N = 11 };
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     char keys[N][32];
@@ -465,7 +467,7 @@ static void test_compact_removes_tombstones(void)
 
     int value = -1;
     for (int i = 0; i < N; i++) {
-        hm_status status = hm_get(h, keys[i], &value);
+        enum hm_status status = hm_get(h, keys[i], &value);
         if (i == 0 || i == 4 || i == 10) {
             assert(status == HM_NOT_FOUND);
         } else {
@@ -479,7 +481,7 @@ static void test_compact_removes_tombstones(void)
     assert(h->tombstones == 0);
 
     for (int i = 0; i < N; i++) {
-        hm_status status = hm_get(h, keys[i], &value);
+        enum hm_status status = hm_get(h, keys[i], &value);
         if (i == 0 || i == 4 || i == 10) {
             assert(status == HM_NOT_FOUND);
         } else {
@@ -493,7 +495,7 @@ static void test_compact_removes_tombstones(void)
 static void test_long_collision_chain_across_resizes(void)
 {
     enum { N = 48, FITS_IN_64 = 40 };
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     char keys[N][16];
@@ -546,7 +548,7 @@ static void test_long_collision_chain_across_resizes(void)
 static void test_deletion_heavy_tombstone_churn(void)
 {
     enum { N = 80, ROUNDS = 50 };
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     char keys[N][16];
@@ -594,7 +596,7 @@ static void test_allocation_failure_sweep(void)
     unsigned create_failures = 0;
     for (size_t fail_after = 0; fail_after < 8; fail_after++) {
         hm_test_fail_allocation_after(fail_after);
-        hashmap *h = hm_create();
+        struct hashmap *h = hm_create();
         hm_test_allow_all_allocations();
         if (h != NULL) {
             hm_free(h);
@@ -606,11 +608,11 @@ static void test_allocation_failure_sweep(void)
 
     // A plain insertion performs one allocation for the copied key.
     for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
-        hashmap *h = hm_create();
+        struct hashmap *h = hm_create();
         assert(h != NULL);
 
         hm_test_fail_allocation_after(fail_after);
-        hm_status status = hm_put(h, "sweep-single", 77);
+        enum hm_status status = hm_put(h, "sweep-single", 77);
         hm_test_allow_all_allocations();
 
         int value = -1;
@@ -629,7 +631,7 @@ static void test_allocation_failure_sweep(void)
     // Growth with tombstones performs a resize allocation followed by a key
     // copy allocation.
     for (size_t fail_after = 0; fail_after <= 2; fail_after++) {
-        hashmap *h = hm_create();
+        struct hashmap *h = hm_create();
         assert(h != NULL);
         for (int i = 0; i < 11; i++) {
             assert(hm_put(h, keys[i], i) == HM_OK);
@@ -643,7 +645,7 @@ static void test_allocation_failure_sweep(void)
         find_key_without_tombstone_on_path(h, new_key);
 
         hm_test_fail_allocation_after(fail_after);
-        hm_status status = hm_put(h, new_key, 99);
+        enum hm_status status = hm_put(h, new_key, 99);
         hm_test_allow_all_allocations();
 
         int value = -1;
@@ -677,7 +679,7 @@ static void test_allocation_failure_sweep(void)
 
     // Reusing a tombstone performs only the key copy allocation.
     for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
-        hashmap *h = hm_create();
+        struct hashmap *h = hm_create();
         assert(h != NULL);
         for (int i = 0; i < 11; i++) {
             assert(hm_put(h, keys[i], i) == HM_OK);
@@ -688,7 +690,7 @@ static void test_allocation_failure_sweep(void)
         assert(h->tombstones == 1);
 
         hm_test_fail_allocation_after(fail_after);
-        hm_status status = hm_put(h, keys[0], 123);
+        enum hm_status status = hm_put(h, keys[0], 123);
         hm_test_allow_all_allocations();
 
         int value = -1;
@@ -714,11 +716,11 @@ static void test_allocation_failure_sweep(void)
 
     // Capacity growth through hm_reserve performs one allocation.
     for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
-        hashmap *h = hm_create();
+        struct hashmap *h = hm_create();
         assert(h != NULL);
 
         hm_test_fail_allocation_after(fail_after);
-        hm_status status = hm_reserve(h, 12);
+        enum hm_status status = hm_reserve(h, 12);
         hm_test_allow_all_allocations();
 
         if (fail_after == 0) {
@@ -733,7 +735,7 @@ static void test_allocation_failure_sweep(void)
 
     // Same-capacity rehash through hm_reserve performs one allocation.
     for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
-        hashmap *h = hm_create();
+        struct hashmap *h = hm_create();
         assert(h != NULL);
         for (int i = 0; i < 11; i++) {
             assert(hm_put(h, keys[i], i) == HM_OK);
@@ -744,7 +746,7 @@ static void test_allocation_failure_sweep(void)
         assert(h->tombstones == 1);
 
         hm_test_fail_allocation_after(fail_after);
-        hm_status status = hm_reserve(h, 11);
+        enum hm_status status = hm_reserve(h, 11);
         hm_test_allow_all_allocations();
 
         int value = -1;
@@ -767,7 +769,7 @@ static void test_allocation_failure_sweep(void)
 
     // Compaction with tombstones performs one allocation.
     for (size_t fail_after = 0; fail_after <= 1; fail_after++) {
-        hashmap *h = hm_create();
+        struct hashmap *h = hm_create();
         assert(h != NULL);
         for (int i = 0; i < 11; i++) {
             assert(hm_put(h, keys[i], i) == HM_OK);
@@ -778,7 +780,7 @@ static void test_allocation_failure_sweep(void)
         assert(h->tombstones == 1);
 
         hm_test_fail_allocation_after(fail_after);
-        hm_status status = hm_compact(h);
+        enum hm_status status = hm_compact(h);
         hm_test_allow_all_allocations();
 
         int value = -1;
@@ -800,7 +802,7 @@ static void test_allocation_failure_sweep(void)
     }
 
     // A reserve request that already fits does not allocate.
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
     hm_test_fail_allocation_after(0);
     assert(hm_reserve(h, 5) == HM_OK);
@@ -822,7 +824,7 @@ static void test_allocation_failures(void)
     assert(hm_create() == NULL);
     hm_test_allow_all_allocations();
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     hm_test_fail_allocation_after(0);
@@ -910,7 +912,7 @@ static void test_allocation_failures(void)
 
 static void test_null_arguments(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
 
     int value = 0;
@@ -993,7 +995,7 @@ static uint64_t fnv1a(const char *key)
 static void test_crafted_keys_do_not_cluster(void)
 {
     enum { N = 512, CAPACITY = 1024 };
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
     assert(hm_reserve(h, N) == HM_OK);
     assert(h->capacity == CAPACITY);
@@ -1023,8 +1025,8 @@ static void test_crafted_keys_do_not_cluster(void)
 static void test_each_map_gets_its_own_seed(void)
 {
     hm_test_use_random_seed();
-    hashmap *first = hm_create();
-    hashmap *second = hm_create();
+    struct hashmap *first = hm_create();
+    struct hashmap *second = hm_create();
     assert(first != NULL && second != NULL);
 
     // Both halves must be random. Each check fails by chance once in 2^64.
@@ -1049,7 +1051,7 @@ static void test_create_fails_without_random_bytes(void)
     assert(hm_create() == NULL);
     hm_test_fail_random(0);
 
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     assert(h != NULL);
     hm_free(h);
 }

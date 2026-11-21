@@ -2,9 +2,9 @@
 
 #include <stdio.h>
 
-static int put_or_report(hashmap *h, const char *key, int value)
+static int put_or_report(struct hashmap *h, const char *key, int value)
 {
-    hm_status status = hm_put(h, key, value);
+    enum hm_status status = hm_put(h, key, value);
     if (status != HM_OK) {
         fprintf(stderr, "failed to store %s (status %d)\n", key, (int)status);
         return -1;
@@ -12,10 +12,10 @@ static int put_or_report(hashmap *h, const char *key, int value)
     return 0;
 }
 
-static int print_lookup(const hashmap *h, const char *key)
+static int print_lookup(const struct hashmap *h, const char *key)
 {
     int value = 0;
-    hm_status status = hm_get(h, key, &value);
+    enum hm_status status = hm_get(h, key, &value);
 
     if (status == HM_OK) {
         printf("%s = %d\n", key, value);
@@ -32,7 +32,7 @@ static int print_lookup(const hashmap *h, const char *key)
 
 int main(void)
 {
-    hashmap *h = hm_create();
+    struct hashmap *h = hm_create();
     if (h == NULL) {
         fprintf(stderr, "failed to create hashmap\n");
         return 1;
