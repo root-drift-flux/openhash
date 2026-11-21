@@ -3,6 +3,7 @@ tags
 /test_hashmap
 /test_hashmap_api
 /test_hashmap_stress
+/test_fuzz_decode
 /bench_hashmap
 /fuzz_hashmap
 /libopenhash.a

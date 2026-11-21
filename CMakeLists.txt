@@ -66,6 +66,12 @@ if(OPENHASH_BUILD_TESTS)
     openhash_enable_warnings(test_hashmap_api)
     add_test(NAME hashmap_api COMMAND test_hashmap_api)
 
+    add_executable(test_fuzz_decode tests/test_fuzz_decode.c)
+    target_compile_features(test_fuzz_decode PRIVATE c_std_11)
+    target_include_directories(test_fuzz_decode PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    openhash_enable_warnings(test_fuzz_decode)
+    add_test(NAME hashmap_fuzz_decode COMMAND test_fuzz_decode)
+
     if(OPENHASH_BUILD_STRESS)
         add_executable(test_hashmap_stress tests/stress_hashmap.c)
         target_compile_features(test_hashmap_stress PRIVATE c_std_11)

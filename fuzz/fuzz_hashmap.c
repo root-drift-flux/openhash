@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "hashmap_internal.h"
+#include "fuzz_decode.h"
 
 #define MODEL_CAPACITY 64u
 #define MAX_KEY_LENGTH 32u
@@ -31,14 +32,6 @@ struct foreach_check {
             abort();                                                        \
         }                                                                   \
     } while (0)
-
-static unsigned char take_byte(const uint8_t *data, size_t size, size_t *pos)
-{
-    if (*pos >= size) {
-        return 0;
-    }
-    return data[(*pos)++];
-}
 
 static void make_key(const uint8_t *data, size_t size, size_t *pos, char *key)
 {
@@ -135,10 +128,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         make_key(data, size, &pos, key);
 
         if (op < 6) {
-            int value =
-                (int)((uint16_t)(((uint16_t)take_byte(data, size, &pos) << 8) |
-                                 take_byte(data, size, &pos))) -
-                32768;
+            int value = decode_value(data, size, &pos);
             int index = model_find(entries, model_count, key);
             if (index >= 0) {
                 FUZZ_CHECK(hm_put(h, key, value) == HM_OK);
@@ -176,9 +166,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             FUZZ_CHECK(hm_contains(h, key) == (index >= 0 ? 1 : 0));
             FUZZ_CHECK(hm_size(h) == model_count);
         } else if (op == 12) {
-            size_t min_entries = ((size_t)take_byte(data, size, &pos) |
-                                  ((size_t)take_byte(data, size, &pos) << 8)) %
-                                 1024;
+            size_t min_entries = decode_min_entries(data, size, &pos);
             FUZZ_CHECK(hm_reserve(h, min_entries) == HM_OK);
             FUZZ_CHECK(hm_size(h) == model_count);
         } else if (op == 13) {

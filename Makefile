@@ -15,14 +15,15 @@ WERROR_FLAGS =
 endif
 
 FORMAT_SOURCES = hashmap.c hashmap.h hashmap_internal.h main.c \
-	tests/test_hashmap.c tests/test_hashmap_api.c tests/stress_hashmap.c \
-	fuzz/fuzz_hashmap.c bench/bench_hashmap.c \
+	tests/test_hashmap.c tests/test_hashmap_api.c tests/test_fuzz_decode.c \
+	tests/stress_hashmap.c \
+	fuzz/fuzz_hashmap.c fuzz/fuzz_decode.h bench/bench_hashmap.c \
 	tests/package/main.c tests/package/main.cpp
 
 TARGET = openhash
 LIB_TARGET = libopenhash.a
 LIB_OBJS = hashmap.o
-TEST_TARGETS = test_hashmap test_hashmap_api
+TEST_TARGETS = test_hashmap test_hashmap_api test_fuzz_decode
 STRESS_TARGET = test_hashmap_stress
 BENCH_TARGET = bench_hashmap
 BENCH_CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -O2 -g
@@ -56,6 +57,9 @@ tests/test_hashmap.o: tests/test_hashmap.c hashmap.h hashmap_internal.h
 tests/test_hashmap_api.o: tests/test_hashmap_api.c hashmap.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -c -o $@ $<
 
+tests/test_fuzz_decode.o: tests/test_fuzz_decode.c fuzz/fuzz_decode.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -c -o $@ $<
+
 tests/stress_hashmap.o: tests/stress_hashmap.c hashmap.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -c -o $@ $<
 
@@ -64,6 +68,9 @@ test_hashmap: tests/hashmap_test.o tests/test_hashmap.o
 
 test_hashmap_api: $(LIB_TARGET) tests/test_hashmap_api.o
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/test_hashmap_api.o $(LIB_TARGET) $(LDLIBS)
+
+test_fuzz_decode: tests/test_fuzz_decode.o
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 test_hashmap_stress: $(LIB_TARGET) tests/stress_hashmap.o
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/stress_hashmap.o $(LIB_TARGET) $(LDLIBS)
@@ -75,6 +82,7 @@ $(BENCH_TARGET): bench/bench_hashmap.c hashmap.c hashmap.h
 test: $(TEST_TARGETS)
 	./test_hashmap
 	./test_hashmap_api
+	./test_fuzz_decode
 
 stress: $(STRESS_TARGET)
 	./$(STRESS_TARGET) $(STRESS_ARGS)
@@ -94,6 +102,7 @@ fuzz:
 memcheck: $(TEST_TARGETS)
 	valgrind --leak-check=full --error-exitcode=1 ./test_hashmap
 	valgrind --leak-check=full --error-exitcode=1 ./test_hashmap_api
+	valgrind --leak-check=full --error-exitcode=1 ./test_fuzz_decode
 
 sanitize:
 	$(MAKE) clean
@@ -112,6 +121,7 @@ tidy:
 	$(CLANG_TIDY) -quiet main.c -- $(CPPFLAGS) $(CFLAGS) -I.
 	$(CLANG_TIDY) -quiet tests/test_hashmap.c -- $(CPPFLAGS) $(CFLAGS) -DOPENHASH_TESTING -I.
 	$(CLANG_TIDY) -quiet tests/test_hashmap_api.c -- $(CPPFLAGS) $(CFLAGS) -I.
+	$(CLANG_TIDY) -quiet tests/test_fuzz_decode.c -- $(CPPFLAGS) $(CFLAGS) -I.
 	$(CLANG_TIDY) -quiet tests/stress_hashmap.c -- $(CPPFLAGS) $(CFLAGS) -I.
 	$(CLANG_TIDY) -quiet fuzz/fuzz_hashmap.c -- $(CPPFLAGS) $(CFLAGS) -DOPENHASH_TESTING -I.
 	$(CLANG_TIDY) -quiet bench/bench_hashmap.c -- $(CPPFLAGS) $(CFLAGS) -I.
@@ -127,7 +137,7 @@ clean:
 	rm -f $(TARGET) $(LIB_TARGET) $(LIB_OBJS) main.o $(TEST_TARGETS) \
 		$(STRESS_TARGET) $(BENCH_TARGET) fuzz_hashmap \
 		tests/hashmap_test.o tests/test_hashmap.o tests/test_hashmap_api.o \
-		tests/stress_hashmap.o
+		tests/test_fuzz_decode.o tests/stress_hashmap.o
 	rm -rf .fuzz-corpus
 
 .PHONY: all test stress bench fuzz memcheck sanitize format format-check \
