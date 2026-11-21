@@ -116,16 +116,6 @@ static void hm_test_free(void *ptr)
 #define HM_FREE(ptr) free(ptr)
 #endif
 
-static char *key_copy(const char *key)
-{
-    size_t length = strlen(key) + 1;
-    char *copy = HM_MALLOC(length);
-    if (copy != NULL) {
-        memcpy(copy, key, length);
-    }
-    return copy;
-}
-
 /* Fills seed from the operating system. Returns 0 on success, -1 on failure. */
 static int random_seed(uint64_t seed[2])
 {
@@ -433,10 +423,12 @@ enum hm_status hm_put(struct hashmap *h, const char *key, int value)
         return HM_CAPACITY_OVERFLOW;
     }
 
-    char *copy = key_copy(key);
+    size_t length = strlen(key) + 1;
+    char *copy = HM_MALLOC(length);
     if (copy == NULL) {
         return HM_OUT_OF_MEMORY;
     }
+    memcpy(copy, key, length);
 
     struct slot *dest = &h->slots[result.index];
     if (dest->state == SLOT_TOMBSTONE) {
