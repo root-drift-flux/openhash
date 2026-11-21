@@ -115,7 +115,7 @@ CMake (`-DOPENHASH_BUILD_FUZZER=ON` enables it when Clang is available).
 ### Package-consumer fixture
 
 `tests/package/` is a standalone CMake project that calls
-`find_package(openhash CONFIG REQUIRED)` and links `openhash::openhash`. It
+`find_package(openhash 2.0 CONFIG REQUIRED)` and links `openhash::openhash`. It
 builds a C11 consumer and a C++11 consumer against an installed prefix. The
 package-consumer CI job performs the install and runs both binaries.
 

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(openhash_consumer LANGUAGES C CXX)
 
-find_package(openhash CONFIG REQUIRED)
+find_package(openhash 2.0 CONFIG REQUIRED)
 
 add_executable(openhash_c_consumer main.c)
 target_compile_features(openhash_c_consumer PRIVATE c_std_11)

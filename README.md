@@ -140,7 +140,7 @@ cmake --install build --prefix /path/to/prefix
 The installed CMake package exports the `openhash::openhash` target:
 
 ```cmake
-find_package(openhash CONFIG REQUIRED)
+find_package(openhash 2.0 CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE openhash::openhash)
 ```
 
