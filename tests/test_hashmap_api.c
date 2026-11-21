@@ -24,14 +24,14 @@ static uint32_t current_seed;
         }                                                                      \
     } while (0)
 
-typedef struct {
+struct visit_check {
     size_t count;
     long long sum;
-} visit_check;
+};
 
 static void visit_value(const char *key, int value, void *context)
 {
-    visit_check *check = context;
+    struct visit_check *check = context;
     assert(key != NULL);
     check->count++;
     check->sum += value;
@@ -57,7 +57,7 @@ static uint32_t next_random(uint32_t *state)
 static void test_public_queries_and_null_arguments(void)
 {
     int value = 12345;
-    visit_check check = { 0, 0 };
+    struct visit_check check = { 0, 0 };
 
     assert(hm_size(NULL) == 0);
     assert(hm_contains(NULL, "x") == -1);
@@ -132,7 +132,7 @@ static void test_iteration_and_string_variants(void)
     assert(hm_get(h, long_key, &value) == HM_NOT_FOUND);
     long_key[LONG_LENGTH - 1] = 'x';
 
-    visit_check check = { 0, 0 };
+    struct visit_check check = { 0, 0 };
     assert(hm_foreach(h, visit_value, &check) == HM_OK);
     assert(check.count == 6);
     assert(check.sum == -100 + 1 + 3 + 66 + 77 + 88);
@@ -172,7 +172,7 @@ static void verify_random_model(const struct hashmap *h, char keys[][32],
         }
     }
 
-    visit_check check = { 0, 0 };
+    struct visit_check check = { 0, 0 };
     REQUIRE(hm_foreach(h, visit_value, &check) == HM_OK);
     REQUIRE(check.count == model_size);
     REQUIRE(check.sum == model_sum);

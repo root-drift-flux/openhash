@@ -22,10 +22,10 @@ static uint32_t stress_seed;
         }                                                         \
     } while (0)
 
-typedef struct {
+struct visit_totals {
     size_t count;
     long long sum;
-} visit_totals;
+};
 
 static uint32_t next_random(uint32_t *state)
 {
@@ -39,7 +39,7 @@ static uint32_t next_random(uint32_t *state)
 
 static void visit_sum(const char *key, int value, void *context)
 {
-    visit_totals *totals = context;
+    struct visit_totals *totals = context;
     CHECK(key != NULL);
     totals->count++;
     totals->sum += value;
@@ -67,7 +67,7 @@ static void verify_all(const struct hashmap *h, char keys[][32],
         }
     }
 
-    visit_totals totals = { 0, 0 };
+    struct visit_totals totals = { 0, 0 };
     CHECK(hm_foreach(h, visit_sum, &totals) == HM_OK);
     CHECK(totals.count == model_size);
     CHECK(totals.sum == model_sum);

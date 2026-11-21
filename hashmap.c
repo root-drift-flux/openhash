@@ -233,13 +233,13 @@ uint64_t hm_test_hash_key(const struct hashmap *h, const char *key)
 }
 #endif
 
-typedef struct {
+struct probe_result {
     size_t index;
     int found;
-} probe_result;
+};
 
-static probe_result probe(const struct hashmap *h, const char *key,
-                          uint64_t hash)
+static struct probe_result probe(const struct hashmap *h, const char *key,
+                                 uint64_t hash)
 {
     // Capacity is always a power of two, so masking avoids integer division.
     size_t capacity = h->capacity;
@@ -247,13 +247,13 @@ static probe_result probe(const struct hashmap *h, const char *key,
     size_t first_tombstone = capacity;
 
     for (size_t i = 0; i < capacity; i++) {
-        const slot *s = &h->slots[index];
+        const struct slot *s = &h->slots[index];
 
         if (s->state == SLOT_EMPTY) {
             if (first_tombstone != capacity) {
-                return (probe_result){ first_tombstone, 0 };
+                return (struct probe_result){ first_tombstone, 0 };
             }
-            return (probe_result){ index, 0 };
+            return (struct probe_result){ index, 0 };
         }
 
         if (s->state == SLOT_TOMBSTONE) {
@@ -261,13 +261,13 @@ static probe_result probe(const struct hashmap *h, const char *key,
                 first_tombstone = index;
             }
         } else if (strcmp(s->key, key) == 0) {
-            return (probe_result){ index, 1 };
+            return (struct probe_result){ index, 1 };
         }
 
         index = (index + 1) & (capacity - 1);
     }
 
-    return (probe_result){ first_tombstone, 0 };
+    return (struct probe_result){ first_tombstone, 0 };
 }
 
 static size_t max_entries_for_capacity(size_t capacity)
@@ -284,7 +284,7 @@ static int capacity_for_entries(size_t min_entries, size_t *out_capacity)
             return -1;
         }
         size_t candidate = capacity * 2;
-        if (candidate > SIZE_MAX / sizeof(slot)) {
+        if (candidate > SIZE_MAX / sizeof(struct slot)) {
             return -1;
         }
         capacity = candidate;
@@ -296,11 +296,12 @@ static int capacity_for_entries(size_t min_entries, size_t *out_capacity)
 
 static enum hm_status hm_resize(struct hashmap *h, size_t new_capacity)
 {
-    if (new_capacity < h->capacity || new_capacity > SIZE_MAX / sizeof(slot)) {
+    if (new_capacity < h->capacity ||
+        new_capacity > SIZE_MAX / sizeof(struct slot)) {
         return HM_CAPACITY_OVERFLOW;
     }
 
-    slot *new_slots = HM_CALLOC(new_capacity, sizeof(slot));
+    struct slot *new_slots = HM_CALLOC(new_capacity, sizeof(struct slot));
     if (new_slots == NULL) {
         return HM_OUT_OF_MEMORY;
     }
@@ -338,7 +339,7 @@ struct hashmap *hm_create(void)
         return NULL;
     }
 
-    h->slots = HM_CALLOC(INITIAL_CAPACITY, sizeof(slot));
+    h->slots = HM_CALLOC(INITIAL_CAPACITY, sizeof(struct slot));
     if (h->slots == NULL) {
         HM_FREE(h);
         return NULL;
@@ -377,7 +378,7 @@ int hm_contains(const struct hashmap *h, const char *key)
         return -1;
     }
 
-    probe_result result = probe(h, key, hash_key(h, key));
+    struct probe_result result = probe(h, key, hash_key(h, key));
     return result.found ? 1 : 0;
 }
 
@@ -387,7 +388,7 @@ enum hm_status hm_get(const struct hashmap *h, const char *key, int *out_value)
         return HM_INVALID_ARGUMENT;
     }
 
-    probe_result result = probe(h, key, hash_key(h, key));
+    struct probe_result result = probe(h, key, hash_key(h, key));
     if (!result.found) {
         return HM_NOT_FOUND;
     }
@@ -403,7 +404,7 @@ enum hm_status hm_put(struct hashmap *h, const char *key, int value)
     }
 
     uint64_t hash = hash_key(h, key);
-    probe_result result = probe(h, key, hash);
+    struct probe_result result = probe(h, key, hash);
 
     if (result.found) {
         h->slots[result.index].value = value;
@@ -437,7 +438,7 @@ enum hm_status hm_put(struct hashmap *h, const char *key, int value)
         return HM_OUT_OF_MEMORY;
     }
 
-    slot *dest = &h->slots[result.index];
+    struct slot *dest = &h->slots[result.index];
     if (dest->state == SLOT_TOMBSTONE) {
         h->tombstones--;
     }
@@ -454,12 +455,12 @@ enum hm_status hm_remove(struct hashmap *h, const char *key)
         return HM_INVALID_ARGUMENT;
     }
 
-    probe_result result = probe(h, key, hash_key(h, key));
+    struct probe_result result = probe(h, key, hash_key(h, key));
     if (!result.found) {
         return HM_NOT_FOUND;
     }
 
-    slot *s = &h->slots[result.index];
+    struct slot *s = &h->slots[result.index];
     HM_FREE(s->key);
     s->key = NULL;
     s->state = SLOT_TOMBSTONE;
@@ -531,7 +532,7 @@ enum hm_status hm_foreach(const struct hashmap *h, hm_visit_fn visit,
     }
 
     for (size_t i = 0; i < h->capacity; i++) {
-        const slot *s = &h->slots[i];
+        const struct slot *s = &h->slots[i];
         if (s->state == SLOT_OCCUPIED) {
             visit(s->key, s->value, context);
         }

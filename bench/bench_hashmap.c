@@ -11,16 +11,16 @@
 #define OPENHASH_STRINGIFY_IMPL(value) #value
 #define OPENHASH_STRINGIFY(value) OPENHASH_STRINGIFY_IMPL(value)
 
-typedef struct {
+struct bench_result {
     double seconds;
     unsigned long long operations;
     long long checksum;
-} bench_result;
+};
 
-typedef struct {
+struct benchmark {
     const char *name;
-    bench_result (*run)(void);
-} benchmark;
+    struct bench_result (*run)(void);
+};
 
 static void fail(const char *message)
 {
@@ -90,7 +90,7 @@ static void find_fnv_bucket_keys(char (*keys)[32], unsigned count,
     }
 }
 
-static bench_result bench_insert_short_unreserved(void)
+static struct bench_result bench_insert_short_unreserved(void)
 {
     enum { N = 100000 };
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
@@ -114,10 +114,10 @@ static bench_result bench_insert_short_unreserved(void)
 
     hm_free(h);
     free(keys);
-    return (bench_result){ elapsed, N, checksum };
+    return (struct bench_result){ elapsed, N, checksum };
 }
 
-static bench_result bench_insert_short_reserved(void)
+static struct bench_result bench_insert_short_reserved(void)
 {
     enum { N = 100000 };
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
@@ -142,10 +142,10 @@ static bench_result bench_insert_short_reserved(void)
 
     hm_free(h);
     free(keys);
-    return (bench_result){ elapsed, N, checksum };
+    return (struct bench_result){ elapsed, N, checksum };
 }
 
-static bench_result bench_lookup_hit_short(void)
+static struct bench_result bench_lookup_hit_short(void)
 {
     enum { N = 100000 };
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
@@ -171,10 +171,10 @@ static bench_result bench_lookup_hit_short(void)
 
     hm_free(h);
     free(keys);
-    return (bench_result){ elapsed, N, checksum };
+    return (struct bench_result){ elapsed, N, checksum };
 }
 
-static bench_result bench_lookup_miss_short(void)
+static struct bench_result bench_lookup_miss_short(void)
 {
     enum { N = 100000 };
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
@@ -205,10 +205,10 @@ static bench_result bench_lookup_miss_short(void)
     hm_free(h);
     free(keys);
     free(missing);
-    return (bench_result){ elapsed, N, checksum };
+    return (struct bench_result){ elapsed, N, checksum };
 }
 
-static bench_result bench_update_short(void)
+static struct bench_result bench_update_short(void)
 {
     enum { N = 100000, UPDATES = 4 * N };
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
@@ -237,7 +237,7 @@ static bench_result bench_update_short(void)
     long long checksum = (long long)hm_size(h);
     hm_free(h);
     free(keys);
-    return (bench_result){ elapsed, UPDATES, checksum };
+    return (struct bench_result){ elapsed, UPDATES, checksum };
 }
 
 static void make_long_keys(char (*keys)[257], unsigned count)
@@ -252,7 +252,7 @@ static void make_long_keys(char (*keys)[257], unsigned count)
     }
 }
 
-static bench_result bench_insert_long_unreserved(void)
+static struct bench_result bench_insert_long_unreserved(void)
 {
     enum { N = 10000 };
     char (*keys)[257] = xmalloc(N * sizeof(*keys));
@@ -272,10 +272,10 @@ static bench_result bench_insert_long_unreserved(void)
     long long checksum = (long long)hm_size(h);
     hm_free(h);
     free(keys);
-    return (bench_result){ elapsed, N, checksum };
+    return (struct bench_result){ elapsed, N, checksum };
 }
 
-static bench_result bench_lookup_hit_long(void)
+static struct bench_result bench_lookup_hit_long(void)
 {
     enum { N = 10000 };
     char (*keys)[257] = xmalloc(N * sizeof(*keys));
@@ -301,10 +301,10 @@ static bench_result bench_lookup_hit_long(void)
 
     hm_free(h);
     free(keys);
-    return (bench_result){ elapsed, N, checksum };
+    return (struct bench_result){ elapsed, N, checksum };
 }
 
-static bench_result bench_crafted_key_insert(void)
+static struct bench_result bench_crafted_key_insert(void)
 {
     enum { N = 512, TOTAL = 1024, CAPACITY = 1024, BUCKET = 1023 };
     char (*all)[32] = xmalloc(TOTAL * sizeof(*all));
@@ -325,10 +325,10 @@ static bench_result bench_crafted_key_insert(void)
     long long checksum = (long long)hm_size(h);
     hm_free(h);
     free(all);
-    return (bench_result){ elapsed, N, checksum };
+    return (struct bench_result){ elapsed, N, checksum };
 }
 
-static bench_result bench_crafted_key_lookup(void)
+static struct bench_result bench_crafted_key_lookup(void)
 {
     enum { N = 512, TOTAL = 1024, CAPACITY = 1024, BUCKET = 1023 };
     char (*all)[32] = xmalloc(TOTAL * sizeof(*all));
@@ -359,10 +359,10 @@ static bench_result bench_crafted_key_lookup(void)
 
     hm_free(h);
     free(all);
-    return (bench_result){ elapsed, 2ULL * N, checksum };
+    return (struct bench_result){ elapsed, 2ULL * N, checksum };
 }
 
-static bench_result bench_delete_reinsert_churn(void)
+static struct bench_result bench_delete_reinsert_churn(void)
 {
     enum { N = 20000, ROUNDS = 20 };
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
@@ -395,11 +395,11 @@ static bench_result bench_delete_reinsert_churn(void)
 
     hm_free(h);
     free(keys);
-    return (bench_result){ elapsed, (unsigned long long)ROUNDS * 2 * N,
-                           checksum };
+    return (struct bench_result){ elapsed, (unsigned long long)ROUNDS * 2 * N,
+                                  checksum };
 }
 
-static bench_result bench_compact_after_deletion(void)
+static struct bench_result bench_compact_after_deletion(void)
 {
     enum { N = 48000 };
     char (*keys)[32] = xmalloc(N * sizeof(*keys));
@@ -428,7 +428,7 @@ static bench_result bench_compact_after_deletion(void)
 
     hm_free(h);
     free(keys);
-    return (bench_result){ elapsed, 1, checksum };
+    return (struct bench_result){ elapsed, 1, checksum };
 }
 
 static int compare_double(const void *left, const void *right)
@@ -505,7 +505,7 @@ int main(int argc, char **argv)
         double times[MAX_RUNS];
         unsigned long long operations = 0;
         for (int run = 0; run < runs; run++) {
-            bench_result result = benchmarks[b].run();
+            struct bench_result result = benchmarks[b].run();
             times[run] = result.seconds;
             operations = result.operations;
         }

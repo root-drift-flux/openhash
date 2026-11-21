@@ -5,16 +5,16 @@
 
 #include "hashmap.h"
 
-typedef enum { SLOT_EMPTY, SLOT_OCCUPIED, SLOT_TOMBSTONE } slot_state;
+enum slot_state { SLOT_EMPTY, SLOT_OCCUPIED, SLOT_TOMBSTONE };
 
-typedef struct {
+struct slot {
     char *key;
     int value;
-    slot_state state;
-} slot;
+    enum slot_state state;
+};
 
 struct hashmap {
-    slot *slots;
+    struct slot *slots;
     size_t capacity; /* Always a nonzero power of two. */
     size_t count;
     size_t tombstones;

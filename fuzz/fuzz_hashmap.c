@@ -9,19 +9,19 @@
 #define MAX_KEY_LENGTH 32u
 #define MAX_OPERATIONS 1024u
 
-typedef struct {
+struct model_entry {
     char key[MAX_KEY_LENGTH + 1];
     int value;
-} model_entry;
+};
 
-typedef struct {
-    const model_entry *entries;
+struct foreach_check {
+    const struct model_entry *entries;
     size_t count;
     unsigned char seen[MODEL_CAPACITY];
     size_t visited;
     long long sum;
     int valid;
-} foreach_check;
+};
 
 #define FUZZ_CHECK(condition)                                               \
     do {                                                                    \
@@ -53,7 +53,8 @@ static void make_key(const uint8_t *data, size_t size, size_t *pos, char *key)
     key[length] = '\0';
 }
 
-static int model_find(const model_entry *entries, size_t count, const char *key)
+static int model_find(const struct model_entry *entries, size_t count,
+                      const char *key)
 {
     for (size_t i = 0; i < count; i++) {
         if (strcmp(entries[i].key, key) == 0) {
@@ -65,7 +66,7 @@ static int model_find(const model_entry *entries, size_t count, const char *key)
 
 static void check_visit(const char *key, int value, void *context)
 {
-    foreach_check *check = context;
+    struct foreach_check *check = context;
     if (!check->valid || key == NULL) {
         check->valid = 0;
         return;
@@ -83,10 +84,10 @@ static void check_visit(const char *key, int value, void *context)
     check->sum += value;
 }
 
-static void verify_foreach(const struct hashmap *h, const model_entry *entries,
-                           size_t count)
+static void verify_foreach(const struct hashmap *h,
+                           const struct model_entry *entries, size_t count)
 {
-    foreach_check check;
+    struct foreach_check check;
     memset(&check, 0, sizeof(check));
     check.entries = entries;
     check.count = count;
@@ -103,8 +104,8 @@ static void verify_foreach(const struct hashmap *h, const model_entry *entries,
     FUZZ_CHECK(check.sum == expected_sum);
 }
 
-static void verify_all(const struct hashmap *h, const model_entry *entries,
-                       size_t count)
+static void verify_all(const struct hashmap *h,
+                       const struct model_entry *entries, size_t count)
 {
     FUZZ_CHECK(hm_size(h) == count);
     for (size_t i = 0; i < count; i++) {
@@ -123,7 +124,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     struct hashmap *h = hm_create();
     FUZZ_CHECK(h != NULL);
 
-    model_entry entries[MODEL_CAPACITY];
+    struct model_entry entries[MODEL_CAPACITY];
     size_t model_count = 0;
     size_t pos = 0;
 

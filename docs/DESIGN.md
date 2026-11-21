@@ -22,16 +22,16 @@ The public API is deliberately narrow:
 The public type is an opaque forward declaration. The implementation uses:
 
 ```c
-typedef enum { SLOT_EMPTY, SLOT_OCCUPIED, SLOT_TOMBSTONE } slot_state;
+enum slot_state { SLOT_EMPTY, SLOT_OCCUPIED, SLOT_TOMBSTONE };
 
-typedef struct {
+struct slot {
     char *key;
     int value;
-    slot_state state;
-} slot;
+    enum slot_state state;
+};
 
 struct hashmap {
-    slot *slots;
+    struct slot *slots;
     size_t capacity; /* Always a nonzero power of two. */
     size_t count;
     size_t tombstones;
@@ -45,7 +45,8 @@ sequence intact: lookups and insertions continue past it instead of treating
 it as the end of the chain.
 
 Keys are copied into separately allocated buffers. Resizing and rehashing move
-the `slot` values, and therefore the key pointers, without copying key bytes.
+the `struct slot` values, and therefore the key pointers, without copying key
+bytes.
 
 ## Invariants
 
@@ -104,7 +105,8 @@ when an existing entry lies beyond a tombstone.
 
 ### Creation and destruction
 
-`hm_create` allocates the `hashmap`, fills its seed from the operating system,
+`hm_create` allocates the `struct hashmap`, fills its seed from the operating
+system,
 and then allocates a zeroed array of 16 slots. A `calloc` result has
 `SLOT_EMPTY` state, which is zero by definition of the enum. If the seed cannot
 be obtained or either allocation fails, the partially created map is freed and
@@ -142,7 +144,7 @@ occupied slot into it with the map's existing seed, and only then frees the old
 array and updates the map.
 The old map is therefore untouched if allocation fails. Rehashing preserves
 the owned key pointers and clears all tombstones. The function checks the
-requested capacity against `SIZE_MAX / sizeof(slot)` before allocating.
+requested capacity against `SIZE_MAX / sizeof(struct slot)` before allocating.
 
 `capacity_for_entries` finds the smallest power-of-two capacity whose growth
 threshold is at least the requested entry count. It reports failure instead of
