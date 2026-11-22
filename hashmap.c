@@ -62,9 +62,9 @@ void hm_test_allow_all_allocations(void)
     hm_test_successes_left = 0;
 }
 
-void hm_test_fail_random(int fails)
+void hm_test_fail_random(int should_fail)
 {
-    hm_test_random_fails = fails;
+    hm_test_random_fails = should_fail;
 }
 
 void hm_test_fix_seed(uint64_t k0, uint64_t k1)
@@ -117,7 +117,7 @@ static void hm_test_free(void *ptr)
 #endif
 
 /* Fills seed from the operating system. Returns 0 on success, -1 on failure. */
-static int random_seed(uint64_t seed[2])
+static int fill_seed(uint64_t seed[2])
 {
 #ifdef OPENHASH_TESTING
     if (hm_test_random_fails) {
@@ -324,7 +324,7 @@ struct hashmap *hm_create(void)
     }
 
     /* A predictable seed would defeat its purpose, so failure is an error. */
-    if (random_seed(h->seed) != 0) {
+    if (fill_seed(h->seed) != 0) {
         HM_FREE(h);
         return NULL;
     }

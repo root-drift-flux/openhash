@@ -25,8 +25,8 @@ struct hashmap {
 void hm_test_fail_allocation_after(size_t successful_allocations);
 void hm_test_allow_all_allocations(void);
 
-/* While fails is nonzero, hm_create cannot obtain a random seed. */
-void hm_test_fail_random(int fails);
+/* While should_fail is nonzero, hm_create cannot obtain a random seed. */
+void hm_test_fail_random(int should_fail);
 
 /* Gives every map created from now on this seed instead of a random one. */
 void hm_test_fix_seed(uint64_t k0, uint64_t k1);
