@@ -31,8 +31,6 @@ int getentropy(void *buffer, size_t length);
 #error "openhash requires rand_s or getentropy to seed its hash"
 #endif
 
-#include "hashmap_internal.h"
-
 #if CHAR_BIT != 8
 #error "openhash requires 8-bit bytes"
 #endif
@@ -40,6 +38,8 @@ int getentropy(void *buffer, size_t length);
 #if !defined(UINT64_MAX)
 #error "openhash requires an exact 64-bit unsigned integer type"
 #endif
+
+#include "hashmap_internal.h"
 
 #define INITIAL_CAPACITY 16
 
