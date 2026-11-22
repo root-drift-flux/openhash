@@ -66,7 +66,7 @@ typedef void (*hm_visit_fn)(const char *key, int value, void *context);
 | `enum hm_status hm_compact(struct hashmap *h)` | Rehashes at the current capacity to remove tombstones without shrinking. Preserves live entries, does not allocate when there are no tombstones, and leaves the map unchanged if allocation fails. |
 | `enum hm_status hm_foreach(const struct hashmap *h, hm_visit_fn visit, void *context)` | Calls `visit` for each live entry in unspecified order. The order differs between maps and between runs. |
 
-Keys are compared as NUL-terminated byte strings. Embedded NUL bytes are not supported. `hm_put` copies each new key, and the map frees that copy on removal, clear, or destruction.
+Keys are compared as NUL-terminated byte strings. Embedded NUL bytes are not supported. `hm_put` copies each new key, and the map frees that copy on removal, clear, or destruction. Because `hm_put` and `hm_get` copy and hash the whole key, callers that accept untrusted keys should bound key lengths themselves.
 
 `hm_free` accepts `NULL`, and `hm_size(NULL)` returns `0`. `hm_contains` returns `-1` for invalid arguments. Every other function that accepts a map pointer returns `HM_INVALID_ARGUMENT` for `NULL` inputs; the `context` passed to `hm_foreach` may be `NULL`.
 
