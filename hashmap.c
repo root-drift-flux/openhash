@@ -81,9 +81,8 @@ void hm_test_use_random_seed(void)
 
 static int hm_test_should_fail(void)
 {
-    if (!hm_test_failure_armed) {
+    if (!hm_test_failure_armed)
         return 0;
-    }
     if (hm_test_successes_left == 0) {
         hm_test_failure_armed = 0;
         return 1;
@@ -120,9 +119,8 @@ static void hm_test_free(void *ptr)
 static int fill_seed(uint64_t seed[2])
 {
 #ifdef OPENHASH_TESTING
-    if (hm_test_random_fails) {
+    if (hm_test_random_fails)
         return -1;
-    }
     if (hm_test_seed_fixed) {
         seed[0] = hm_test_seed[0];
         seed[1] = hm_test_seed[1];
@@ -133,9 +131,8 @@ static int fill_seed(uint64_t seed[2])
     for (int i = 0; i < 2; i++) {
         unsigned int high = 0;
         unsigned int low = 0;
-        if (rand_s(&high) != 0 || rand_s(&low) != 0) {
+        if (rand_s(&high) != 0 || rand_s(&low) != 0)
             return -1;
-        }
         seed[i] = ((uint64_t)high << 32) | (uint64_t)low;
     }
     return 0;
@@ -144,17 +141,18 @@ static int fill_seed(uint64_t seed[2])
 #endif
 }
 
+/* bits must be 1..63; a shift by 0 or 64 is undefined. */
 static uint64_t rotate_left(uint64_t value, unsigned bits)
 {
     return (value << bits) | (value >> (64 - bits));
 }
 
+/* length must be 0..8; a larger count would shift past the word width. */
 static uint64_t load_u64le(const unsigned char *bytes, size_t length)
 {
     uint64_t value = 0;
-    for (size_t i = 0; i < length; i++) {
+    for (size_t i = 0; i < length; i++)
         value |= (uint64_t)bytes[i] << (8 * i);
-    }
     return value;
 }
 
@@ -231,7 +229,7 @@ struct probe_result {
 static struct probe_result probe(const struct hashmap *h, const char *key,
                                  uint64_t hash)
 {
-    // Capacity is always a power of two, so masking avoids integer division.
+    /* Capacity is always a power of two, so masking avoids integer division. */
     size_t capacity = h->capacity;
     size_t index = (size_t)hash & (capacity - 1);
     size_t first_tombstone = capacity;
@@ -240,19 +238,16 @@ static struct probe_result probe(const struct hashmap *h, const char *key,
         const struct slot *s = &h->slots[index];
 
         if (s->state == SLOT_EMPTY) {
-            if (first_tombstone != capacity) {
+            if (first_tombstone != capacity)
                 return (struct probe_result){ first_tombstone, 0 };
-            }
             return (struct probe_result){ index, 0 };
         }
 
         if (s->state == SLOT_TOMBSTONE) {
-            if (first_tombstone == capacity) {
+            if (first_tombstone == capacity)
                 first_tombstone = index;
-            }
-        } else if (strcmp(s->key, key) == 0) {
+        } else if (strcmp(s->key, key) == 0)
             return (struct probe_result){ index, 1 };
-        }
 
         index = (index + 1) & (capacity - 1);
     }
@@ -270,13 +265,11 @@ static int capacity_for_entries(size_t min_entries, size_t *out_capacity)
     size_t capacity = INITIAL_CAPACITY;
 
     while (max_entries_for_capacity(capacity) < min_entries) {
-        if (capacity > SIZE_MAX / 2) {
+        if (capacity > SIZE_MAX / 2)
             return -1;
-        }
         size_t candidate = capacity * 2;
-        if (candidate > SIZE_MAX / sizeof(struct slot)) {
+        if (candidate > SIZE_MAX / sizeof(struct slot))
             return -1;
-        }
         capacity = candidate;
     }
 
@@ -292,20 +285,17 @@ static enum hm_status hm_resize(struct hashmap *h, size_t new_capacity)
     }
 
     struct slot *new_slots = HM_CALLOC(new_capacity, sizeof(struct slot));
-    if (new_slots == NULL) {
+    if (new_slots == NULL)
         return HM_OUT_OF_MEMORY;
-    }
 
     for (size_t i = 0; i < h->capacity; i++) {
-        if (h->slots[i].state != SLOT_OCCUPIED) {
+        if (h->slots[i].state != SLOT_OCCUPIED)
             continue;
-        }
 
         size_t index =
             (size_t)hash_key(h, h->slots[i].key) & (new_capacity - 1);
-        while (new_slots[index].state == SLOT_OCCUPIED) {
+        while (new_slots[index].state == SLOT_OCCUPIED)
             index = (index + 1) & (new_capacity - 1);
-        }
         new_slots[index] = h->slots[i];
     }
 
@@ -319,9 +309,8 @@ static enum hm_status hm_resize(struct hashmap *h, size_t new_capacity)
 struct hashmap *hm_create(void)
 {
     struct hashmap *h = HM_MALLOC(sizeof(*h));
-    if (h == NULL) {
+    if (h == NULL)
         return NULL;
-    }
 
     /* A predictable seed would defeat its purpose, so failure is an error. */
     if (fill_seed(h->seed) != 0) {
@@ -343,14 +332,12 @@ struct hashmap *hm_create(void)
 
 void hm_free(struct hashmap *h)
 {
-    if (h == NULL) {
+    if (h == NULL)
         return;
-    }
 
     for (size_t i = 0; i < h->capacity; i++) {
-        if (h->slots[i].state == SLOT_OCCUPIED) {
+        if (h->slots[i].state == SLOT_OCCUPIED)
             HM_FREE(h->slots[i].key);
-        }
     }
 
     HM_FREE(h->slots);
@@ -364,9 +351,8 @@ size_t hm_size(const struct hashmap *h)
 
 int hm_contains(const struct hashmap *h, const char *key)
 {
-    if (h == NULL || key == NULL) {
+    if (h == NULL || key == NULL)
         return -1;
-    }
 
     struct probe_result result = probe(h, key, hash_key(h, key));
     return result.found ? 1 : 0;
@@ -374,14 +360,12 @@ int hm_contains(const struct hashmap *h, const char *key)
 
 enum hm_status hm_get(const struct hashmap *h, const char *key, int *out_value)
 {
-    if (h == NULL || key == NULL || out_value == NULL) {
+    if (h == NULL || key == NULL || out_value == NULL)
         return HM_INVALID_ARGUMENT;
-    }
 
     struct probe_result result = probe(h, key, hash_key(h, key));
-    if (!result.found) {
+    if (!result.found)
         return HM_NOT_FOUND;
-    }
 
     *out_value = h->slots[result.index].value;
     return HM_OK;
@@ -389,9 +373,8 @@ enum hm_status hm_get(const struct hashmap *h, const char *key, int *out_value)
 
 enum hm_status hm_put(struct hashmap *h, const char *key, int value)
 {
-    if (h == NULL || key == NULL) {
+    if (h == NULL || key == NULL)
         return HM_INVALID_ARGUMENT;
-    }
 
     uint64_t hash = hash_key(h, key);
     struct probe_result result = probe(h, key, hash);
@@ -405,13 +388,11 @@ enum hm_status hm_put(struct hashmap *h, const char *key, int value)
     int reuses_tombstone = result.index < h->capacity &&
                            h->slots[result.index].state == SLOT_TOMBSTONE;
     if (!reuses_tombstone && used >= max_entries_for_capacity(h->capacity)) {
-        if (h->capacity > SIZE_MAX / 2) {
+        if (h->capacity > SIZE_MAX / 2)
             return HM_CAPACITY_OVERFLOW;
-        }
         enum hm_status status = hm_resize(h, h->capacity * 2);
-        if (status != HM_OK) {
+        if (status != HM_OK)
             return status;
-        }
         result = probe(h, key, hash);
         if (result.found) {
             h->slots[result.index].value = value;
@@ -419,21 +400,18 @@ enum hm_status hm_put(struct hashmap *h, const char *key, int value)
         }
     }
 
-    if (result.index >= h->capacity) {
+    if (result.index >= h->capacity)
         return HM_CAPACITY_OVERFLOW;
-    }
 
     size_t length = strlen(key) + 1;
     char *copy = HM_MALLOC(length);
-    if (copy == NULL) {
+    if (copy == NULL)
         return HM_OUT_OF_MEMORY;
-    }
     memcpy(copy, key, length);
 
     struct slot *dest = &h->slots[result.index];
-    if (dest->state == SLOT_TOMBSTONE) {
+    if (dest->state == SLOT_TOMBSTONE)
         h->tombstones--;
-    }
     dest->key = copy;
     dest->value = value;
     dest->state = SLOT_OCCUPIED;
@@ -443,14 +421,12 @@ enum hm_status hm_put(struct hashmap *h, const char *key, int value)
 
 enum hm_status hm_remove(struct hashmap *h, const char *key)
 {
-    if (h == NULL || key == NULL) {
+    if (h == NULL || key == NULL)
         return HM_INVALID_ARGUMENT;
-    }
 
     struct probe_result result = probe(h, key, hash_key(h, key));
-    if (!result.found) {
+    if (!result.found)
         return HM_NOT_FOUND;
-    }
 
     struct slot *s = &h->slots[result.index];
     HM_FREE(s->key);
@@ -463,14 +439,12 @@ enum hm_status hm_remove(struct hashmap *h, const char *key)
 
 enum hm_status hm_clear(struct hashmap *h)
 {
-    if (h == NULL) {
+    if (h == NULL)
         return HM_INVALID_ARGUMENT;
-    }
 
     for (size_t i = 0; i < h->capacity; i++) {
-        if (h->slots[i].state == SLOT_OCCUPIED) {
+        if (h->slots[i].state == SLOT_OCCUPIED)
             HM_FREE(h->slots[i].key);
-        }
         h->slots[i].key = NULL;
         h->slots[i].value = 0;
         h->slots[i].state = SLOT_EMPTY;
@@ -483,35 +457,29 @@ enum hm_status hm_clear(struct hashmap *h)
 
 enum hm_status hm_reserve(struct hashmap *h, size_t min_entries)
 {
-    if (h == NULL) {
+    if (h == NULL)
         return HM_INVALID_ARGUMENT;
-    }
 
     size_t target_capacity;
-    if (capacity_for_entries(min_entries, &target_capacity) != 0) {
+    if (capacity_for_entries(min_entries, &target_capacity) != 0)
         return HM_CAPACITY_OVERFLOW;
-    }
 
-    if (target_capacity > h->capacity) {
+    if (target_capacity > h->capacity)
         return hm_resize(h, target_capacity);
-    }
 
-    if (h->tombstones > 0 && min_entries > h->count) {
+    if (h->tombstones > 0 && min_entries > h->count)
         return hm_resize(h, h->capacity);
-    }
 
     return HM_OK;
 }
 
 enum hm_status hm_compact(struct hashmap *h)
 {
-    if (h == NULL) {
+    if (h == NULL)
         return HM_INVALID_ARGUMENT;
-    }
 
-    if (h->tombstones == 0) {
+    if (h->tombstones == 0)
         return HM_OK;
-    }
 
     return hm_resize(h, h->capacity);
 }
@@ -519,15 +487,13 @@ enum hm_status hm_compact(struct hashmap *h)
 enum hm_status hm_foreach(const struct hashmap *h, hm_visit_fn visit,
                           void *context)
 {
-    if (h == NULL || visit == NULL) {
+    if (h == NULL || visit == NULL)
         return HM_INVALID_ARGUMENT;
-    }
 
     for (size_t i = 0; i < h->capacity; i++) {
         const struct slot *s = &h->slots[i];
-        if (s->state == SLOT_OCCUPIED) {
+        if (s->state == SLOT_OCCUPIED)
             visit(s->key, s->value, context);
-        }
     }
 
     return HM_OK;
