@@ -11,11 +11,11 @@ extern "C" {
 struct hashmap;
 
 enum hm_status {
-    HM_OK = 0,
-    HM_NOT_FOUND = 1,
-    HM_INVALID_ARGUMENT = -1,
-    HM_OUT_OF_MEMORY = -2,
-    HM_CAPACITY_OVERFLOW = -3
+	HM_OK = 0,
+	HM_NOT_FOUND = 1,
+	HM_INVALID_ARGUMENT = -1,
+	HM_OUT_OF_MEMORY = -2,
+	HM_CAPACITY_OVERFLOW = -3
 };
 
 /*
@@ -91,7 +91,7 @@ enum hm_status hm_compact(struct hashmap *h);
  * Returns HM_INVALID_ARGUMENT when h or visit is NULL.
  */
 enum hm_status hm_foreach(const struct hashmap *h, hm_visit_fn visit,
-                          void *context);
+			  void *context);
 
 #ifdef __cplusplus
 }

@@ -8,17 +8,17 @@
 enum slot_state { SLOT_EMPTY, SLOT_OCCUPIED, SLOT_TOMBSTONE };
 
 struct slot {
-    char *key;
-    int value;
-    enum slot_state state;
+	char *key;
+	int value;
+	enum slot_state state;
 };
 
 struct hashmap {
-    struct slot *slots;
-    size_t capacity; /* Always a nonzero power of two. */
-    size_t count;
-    size_t tombstones;
-    uint64_t seed[2]; /* Random hash key, fixed for the life of the map. */
+	struct slot *slots;
+	size_t capacity; /* Always a nonzero power of two. */
+	size_t count;
+	size_t tombstones;
+	uint64_t seed[2]; /* Random hash key, fixed for the life of the map. */
 };
 
 #ifdef OPENHASH_TESTING
@@ -33,7 +33,7 @@ void hm_test_fix_seed(uint64_t k0, uint64_t k1);
 void hm_test_use_random_seed(void);
 
 uint64_t hm_test_siphash24(const uint64_t seed[2], const unsigned char *data,
-                           size_t length);
+			   size_t length);
 uint64_t hm_test_hash_key(const struct hashmap *h, const char *key);
 #endif
 
