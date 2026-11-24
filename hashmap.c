@@ -371,6 +371,34 @@ enum hm_status hm_get(const struct hashmap *h, const char *key, int *out_value)
     return HM_OK;
 }
 
+/*
+ * Grows the table when a new key would reach the load threshold, then
+ * re-probes so *result points at the insertion slot again. Reusing a
+ * tombstone does not add an entry, so those inserts never grow. A table
+ * that cannot grow is reported as HM_CAPACITY_OVERFLOW.
+ */
+static enum hm_status ensure_insert_capacity(struct hashmap *h, const char *key,
+                                             uint64_t hash,
+                                             struct probe_result *result)
+{
+    size_t used = h->count + h->tombstones;
+    int reuses_tombstone = result->index < h->capacity &&
+                           h->slots[result->index].state == SLOT_TOMBSTONE;
+
+    if (reuses_tombstone || used < max_entries_for_capacity(h->capacity))
+        return HM_OK;
+
+    if (h->capacity > SIZE_MAX / 2)
+        return HM_CAPACITY_OVERFLOW;
+
+    enum hm_status status = hm_resize(h, h->capacity * 2);
+    if (status != HM_OK)
+        return status;
+
+    *result = probe(h, key, hash);
+    return HM_OK;
+}
+
 enum hm_status hm_put(struct hashmap *h, const char *key, int value)
 {
     if (h == NULL || key == NULL)
@@ -384,20 +412,14 @@ enum hm_status hm_put(struct hashmap *h, const char *key, int value)
         return HM_OK;
     }
 
-    size_t used = h->count + h->tombstones;
-    int reuses_tombstone = result.index < h->capacity &&
-                           h->slots[result.index].state == SLOT_TOMBSTONE;
-    if (!reuses_tombstone && used >= max_entries_for_capacity(h->capacity)) {
-        if (h->capacity > SIZE_MAX / 2)
-            return HM_CAPACITY_OVERFLOW;
-        enum hm_status status = hm_resize(h, h->capacity * 2);
-        if (status != HM_OK)
-            return status;
-        result = probe(h, key, hash);
-        if (result.found) {
-            h->slots[result.index].value = value;
-            return HM_OK;
-        }
+    enum hm_status status = ensure_insert_capacity(h, key, hash, &result);
+    if (status != HM_OK)
+        return status;
+
+    /* Kept as a defensive re-check; a resize preserves the key set. */
+    if (result.found) {
+        h->slots[result.index].value = value;
+        return HM_OK;
     }
 
     if (result.index >= h->capacity)
