@@ -22,7 +22,7 @@ The supported baseline is a hosted ISO C11 implementation with 8-bit bytes and a
 
 The library is not internally synchronized. Callers must provide external synchronization if a map is shared between threads.
 
-Keys are hashed with SipHash-2-4 using a 128-bit seed. `hm_create` draws the seed from the operating system, and each map keeps its own seed for its whole life. The probe layout and iteration order therefore differ between maps and between runs. `hm_create` returns `NULL` when no random bytes are available, because a predictable seed would give no protection. SipHash is a keyed hash, so an attacker who does not know the seed cannot choose keys that collide. It is not a cryptographic hash of the data, and the seed does not protect against code that can read the process memory.
+Keys are hashed with SipHash-2-4 using a 128-bit seed. `hm_create` draws the seed from the operating system, and each map keeps its own seed for its whole life. The probe layout and iteration order therefore differ between maps and between runs. `hm_create` returns `NULL` when no random bytes are available, because a predictable seed would give no protection. SipHash is a keyed hash, so an attacker who does not know the seed cannot choose keys that collide. It is not a cryptographic hash of the data, and the seed does not protect against code that can read the process memory. Keys are not wiped before the map frees them, and lookups compare keys with strcmp, which is not constant-time.
 
 ## Public API
 
