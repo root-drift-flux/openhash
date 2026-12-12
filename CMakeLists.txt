@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(openhash VERSION 2.0.0 LANGUAGES C)
+project(openhash VERSION 2.0.1 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
