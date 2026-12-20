@@ -151,3 +151,11 @@ Set `-DOPENHASH_BUILD_TESTS=OFF` to disable test targets when embedding the proj
 The default test suite combines internal tests with randomized model tests. The model tests give each map a random seed, so a printed seed reproduces the operations but not the table layout. The suite covers probing, collisions, wraparound, tombstone reuse, resizing, reserve and compaction behavior, clearing, iteration, key ownership, empty, long, UTF-8, and high-byte keys, error statuses, and allocation failures. Stress, fuzzer, sanitizer, Valgrind, coverage, package-consumer, and formatting or static-analysis checks are also available. CI runs the build matrix with warnings as errors, sanitizer, coverage, quality, bounded fuzzing, package-consumer, and 32-bit Linux jobs.
 
 See [docs/TESTING.md](docs/TESTING.md) for test layers and commands, [docs/DESIGN.md](docs/DESIGN.md) for implementation details, and [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for benchmark methodology and recorded results.
+
+## Needs improvement
+
+- Keys and the per-map seed are not wiped before memory is freed. The map is not suitable for scrubbing secrets from memory.
+- Key lookup compares with `strcmp` and is not constant-time.
+- `hm_create` may block until the operating system has entropy; there is no non-blocking or injectable entropy source in the public API.
+- The API has no key-size limit; callers accepting untrusted keys must bound them.
+- The defensive post-resize checks in `hm_put` are unreachable in normal use and are kept deliberately to guard future changes.
