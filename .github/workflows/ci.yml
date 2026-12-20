@@ -78,6 +78,18 @@ jobs:
           fi
           (cd coverage/internal && gcov -b -c "$GITHUB_WORKSPACE/${internal_notes[0]}")
           (cd coverage/api && gcov -b -c "$GITHUB_WORKSPACE/${api_notes[0]}")
+          percent=$(awk -F: '$1 !~ /^ *- *$/ { if ($1 ~ /^ *[0-9]+ *$/) e++; else if ($1 ~ /[#=]/) u++ } END { if (e + u == 0) print 0; else printf "%.2f", 100 * e / (e + u) }' coverage/internal/hashmap.c.gcov)
+          if ! awk -v p="$percent" 'BEGIN { exit !(p >= 85) }'; then
+            echo "hashmap.c internal line coverage ${percent}% is below 85%" >&2
+            exit 1
+          fi
+          echo "hashmap.c internal line coverage: ${percent}%"
+          percent=$(awk -F: '$1 !~ /^ *- *$/ { if ($1 ~ /^ *[0-9]+ *$/) e++; else if ($1 ~ /[#=]/) u++ } END { if (e + u == 0) print 0; else printf "%.2f", 100 * e / (e + u) }' coverage/api/hashmap.c.gcov)
+          if ! awk -v p="$percent" 'BEGIN { exit !(p >= 85) }'; then
+            echo "hashmap.c library line coverage ${percent}% is below 85%" >&2
+            exit 1
+          fi
+          echo "hashmap.c library line coverage: ${percent}%"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
@@ -110,7 +122,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run bounded fuzzing
-        run: make fuzz FUZZ_CC=clang FUZZ_TIME=5
+        run: make fuzz FUZZ_CC=clang FUZZ_TIME=60
 
   package-consumer:
     runs-on: ubuntu-latest
