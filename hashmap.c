@@ -49,6 +49,7 @@ static size_t hm_test_successes_left;
 static int hm_test_random_fails;
 static int hm_test_seed_fixed;
 static uint64_t hm_test_seed[2];
+static size_t hm_test_wipe_events;
 
 void hm_test_fail_allocation_after(size_t successful_allocations)
 {
@@ -113,6 +114,38 @@ static void hm_test_free(void *ptr)
 #define HM_MALLOC(size) malloc(size)
 #define HM_CALLOC(count, size) calloc((count), (size))
 #define HM_FREE(ptr) free(ptr)
+#endif
+
+/* Zeroes memory before free so key bytes and the seed do not linger. */
+static void wipe_memory(void *memory, size_t length)
+{
+	volatile unsigned char *bytes = memory;
+
+#ifdef OPENHASH_TESTING
+	hm_test_wipe_events++;
+#endif
+	while (length > 0) {
+		*bytes++ = 0;
+		length--;
+	}
+}
+
+#ifdef OPENHASH_TESTING
+/* Calls the wipe helper; every helper call bumps hm_test_wipe_count. */
+void hm_test_wipe_memory(void *memory, size_t length)
+{
+	wipe_memory(memory, length);
+}
+
+void hm_test_reset_wipe_count(void)
+{
+	hm_test_wipe_events = 0;
+}
+
+size_t hm_test_wipe_count(void)
+{
+	return hm_test_wipe_events;
+}
 #endif
 
 /* Fills seed from the operating system. Returns 0 on success, -1 on failure. */
@@ -328,6 +361,7 @@ static enum hm_status hm_resize(struct hashmap *h, size_t new_capacity)
 		new_slots[index] = h->slots[i];
 	}
 
+	wipe_memory(h->slots, h->capacity * sizeof *h->slots);
 	HM_FREE(h->slots);
 	h->slots = new_slots;
 	h->capacity = new_capacity;
@@ -366,10 +400,15 @@ void hm_free(struct hashmap *h)
 		return;
 
 	for (size_t i = 0; i < h->capacity; i++) {
-		if (h->slots[i].state == SLOT_OCCUPIED)
+		if (h->slots[i].state == SLOT_OCCUPIED) {
+			wipe_memory(h->slots[i].key,
+				    strlen(h->slots[i].key) + 1);
 			HM_FREE(h->slots[i].key);
+		}
 	}
 
+	wipe_memory(h->seed, sizeof h->seed);
+	wipe_memory(h->slots, h->capacity * sizeof *h->slots);
 	HM_FREE(h->slots);
 	HM_FREE(h);
 }
@@ -481,6 +520,7 @@ enum hm_status hm_remove(struct hashmap *h, const char *key)
 		return HM_NOT_FOUND;
 
 	struct slot *s = &h->slots[result.index];
+	wipe_memory(s->key, strlen(s->key) + 1);
 	HM_FREE(s->key);
 	s->key = NULL;
 	s->state = SLOT_TOMBSTONE;
@@ -495,8 +535,11 @@ enum hm_status hm_clear(struct hashmap *h)
 		return HM_INVALID_ARGUMENT;
 
 	for (size_t i = 0; i < h->capacity; i++) {
-		if (h->slots[i].state == SLOT_OCCUPIED)
+		if (h->slots[i].state == SLOT_OCCUPIED) {
+			wipe_memory(h->slots[i].key,
+				    strlen(h->slots[i].key) + 1);
 			HM_FREE(h->slots[i].key);
+		}
 		h->slots[i].key = NULL;
 		h->slots[i].value = 0;
 		h->slots[i].state = SLOT_EMPTY;

@@ -36,6 +36,11 @@ uint64_t hm_test_siphash24(const uint64_t seed[2], const unsigned char *data,
 			   size_t length);
 uint64_t hm_test_hash_key(const struct hashmap *h, const char *key);
 int hm_test_key_equal(const char *a, const char *b);
+
+/* Calls the wipe helper; every helper call bumps hm_test_wipe_count. */
+void hm_test_wipe_memory(void *memory, size_t length);
+void hm_test_reset_wipe_count(void);
+size_t hm_test_wipe_count(void);
 #endif
 
 #endif

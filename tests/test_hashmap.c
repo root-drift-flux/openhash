@@ -1063,6 +1063,56 @@ static void test_key_equality(void)
 	assert(hm_test_key_equal("x", "") == 0);
 }
 
+static void test_wipe_helper(void)
+{
+	char buffer[] = "sensitive";
+
+	hm_test_reset_wipe_count();
+	hm_test_wipe_memory(buffer, sizeof buffer);
+	for (size_t i = 0; i < sizeof buffer; i++)
+		assert(buffer[i] == 0);
+	assert(hm_test_wipe_count() == 1);
+}
+
+/*
+ * remove, clear, free and resize each wipe before releasing memory: one
+ * owned key per remove and clear, the old slot array per resize, and the
+ * seed plus slot array on free, plus any keys still owned.
+ */
+static void test_wipe_events(void)
+{
+	struct hashmap *h = hm_create();
+	assert(h != NULL);
+	assert(hm_put(h, "wipe-a", 1) == HM_OK);
+	assert(hm_put(h, "wipe-b", 2) == HM_OK);
+
+	hm_test_reset_wipe_count();
+	assert(hm_remove(h, "wipe-a") == HM_OK);
+	assert(hm_test_wipe_count() == 1);
+
+	/* Compaction rehashes, so the old slot array is wiped once. */
+	hm_test_reset_wipe_count();
+	assert(hm_compact(h) == HM_OK);
+	assert(hm_test_wipe_count() == 1);
+
+	hm_test_reset_wipe_count();
+	assert(hm_clear(h) == HM_OK);
+	assert(hm_test_wipe_count() == 1);
+
+	/* Cleared of keys, free wipes the seed and the slot array. */
+	hm_test_reset_wipe_count();
+	hm_free(h);
+	assert(hm_test_wipe_count() == 2);
+
+	/* A map that still owns a key wipes it as well. */
+	h = hm_create();
+	assert(h != NULL);
+	assert(hm_put(h, "wipe-live", 3) == HM_OK);
+	hm_test_reset_wipe_count();
+	hm_free(h);
+	assert(hm_test_wipe_count() == 3);
+}
+
 static void run_map_tests(void)
 {
 	test_basic_put_get_update();
@@ -1088,6 +1138,8 @@ int main(void)
 {
 	test_siphash_reference_vectors();
 	test_key_equality();
+	test_wipe_helper();
+	test_wipe_events();
 	test_each_map_gets_its_own_seed();
 	test_create_fails_without_random_bytes();
 
