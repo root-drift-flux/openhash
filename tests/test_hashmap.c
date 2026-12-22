@@ -1043,6 +1043,26 @@ static void test_create_fails_without_random_bytes(void)
 	hm_free(h);
 }
 
+/*
+ * key_equal decides on lengths and bytes alone: equal keys, including the
+ * empty key, match; a shared prefix and a first or last byte difference
+ * do not.
+ */
+static void test_key_equality(void)
+{
+	assert(hm_test_key_equal("", "") == 1);
+	assert(hm_test_key_equal("equal-key", "equal-key") == 1);
+
+	assert(hm_test_key_equal("prefix", "prefix-longer") == 0);
+	assert(hm_test_key_equal("prefix-longer", "prefix") == 0);
+
+	assert(hm_test_key_equal("first-byte", "Xirst-byte") == 0);
+	assert(hm_test_key_equal("last-byte", "last-bytX") == 0);
+
+	assert(hm_test_key_equal("", "x") == 0);
+	assert(hm_test_key_equal("x", "") == 0);
+}
+
 static void run_map_tests(void)
 {
 	test_basic_put_get_update();
@@ -1067,6 +1087,7 @@ static void run_map_tests(void)
 int main(void)
 {
 	test_siphash_reference_vectors();
+	test_key_equality();
 	test_each_map_gets_its_own_seed();
 	test_create_fails_without_random_bytes();
 

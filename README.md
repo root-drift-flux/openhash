@@ -22,7 +22,7 @@ The supported baseline is a hosted ISO C11 implementation with 8-bit bytes and a
 
 The library is not internally synchronized. Callers must provide external synchronization if a map is shared between threads.
 
-Keys are hashed with SipHash-2-4 using a 128-bit seed. `hm_create` draws the seed from the operating system, and each map keeps its own seed for its whole life. The probe layout and iteration order therefore differ between maps and between runs. `hm_create` returns `NULL` when no random bytes are available, because a predictable seed would give no protection. SipHash is a keyed hash, so an attacker who does not know the seed cannot choose keys that collide. It is not a cryptographic hash of the data, and the seed does not protect against code that can read the process memory. Keys are not wiped before the map frees them, and lookups compare keys with strcmp, which is not constant-time.
+Keys are hashed with SipHash-2-4 using a 128-bit seed. `hm_create` draws the seed from the operating system, and each map keeps its own seed for its whole life. The probe layout and iteration order therefore differ between maps and between runs. `hm_create` returns `NULL` when no random bytes are available, because a predictable seed would give no protection. SipHash is a keyed hash, so an attacker who does not know the seed cannot choose keys that collide. It is not a cryptographic hash of the data, and the seed does not protect against code that can read the process memory. Keys are not wiped before the map frees them.
 
 ## Public API
 
@@ -155,7 +155,7 @@ See [docs/TESTING.md](docs/TESTING.md) for test layers and commands, [docs/DESIG
 ## Needs improvement
 
 - Keys and the per-map seed are not wiped before memory is freed. The map is not suitable for scrubbing secrets from memory.
-- Key lookup compares with `strcmp` and is not constant-time.
+- Key comparison hides content, but its time depends on the longer key length, so key lengths can leak.
 - `hm_create` may block until the operating system has entropy; there is no non-blocking or injectable entropy source in the public API.
 - The API has no key-size limit; callers accepting untrusted keys must bound them.
 - The defensive post-resize checks in `hm_put` are unreachable in normal use and are kept deliberately to guard future changes.

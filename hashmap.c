@@ -209,6 +209,27 @@ static uint64_t hash_key(const struct hashmap *h, const char *key)
 	return siphash24(h->seed, (const unsigned char *)key, strlen(key));
 }
 
+/*
+ * Compares two NUL-terminated keys. Equal only when both lengths and every
+ * byte match. The loop runs to the longer length without exiting on a
+ * mismatch, so timing does not reveal where two keys differ; it still
+ * reveals which key is longer.
+ */
+static int key_equal(const char *a, const char *b)
+{
+	size_t length_a = strlen(a);
+	size_t length_b = strlen(b);
+	size_t length = length_a > length_b ? length_a : length_b;
+	int diff = length_a != length_b;
+
+	for (size_t i = 0; i < length; i++) {
+		int byte_a = i < length_a ? (unsigned char)a[i] : 0;
+		int byte_b = i < length_b ? (unsigned char)b[i] : 0;
+		diff |= byte_a ^ byte_b;
+	}
+	return diff == 0;
+}
+
 #ifdef OPENHASH_TESTING
 uint64_t hm_test_siphash24(const uint64_t seed[2], const unsigned char *data,
 			   size_t length)
@@ -219,6 +240,11 @@ uint64_t hm_test_siphash24(const uint64_t seed[2], const unsigned char *data,
 uint64_t hm_test_hash_key(const struct hashmap *h, const char *key)
 {
 	return hash_key(h, key);
+}
+
+int hm_test_key_equal(const char *a, const char *b)
+{
+	return key_equal(a, b);
 }
 #endif
 
@@ -249,7 +275,7 @@ static struct probe_result probe(const struct hashmap *h, const char *key,
 		if (s->state == SLOT_TOMBSTONE) {
 			if (first_tombstone == capacity)
 				first_tombstone = index;
-		} else if (strcmp(s->key, key) == 0)
+		} else if (key_equal(s->key, key))
 			return (struct probe_result){index, 1};
 
 		index = (index + 1) & (capacity - 1);
