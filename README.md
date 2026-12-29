@@ -124,7 +124,7 @@ With a good hash distribution, lookup, insertion, and removal are expected O(1),
 | `make tidy` | Run `clang-tidy` static analysis |
 | `make werror` | Build and test with warnings treated as errors |
 
-Use `make stress STRESS_ARGS="0x12345678 100000"`, `make bench BENCH_RUNS=10`, or `make fuzz FUZZ_TIME=5` to pass arguments or set bounded run lengths. `make format` rewrites the tracked C and C++ sources in place.
+Use `make stress STRESS_ARGS="0x12345678 100000"`, `make bench BENCH_RUNS=10`, or `make fuzz FUZZ_TIME=10` to pass arguments or set bounded run lengths. `make format` rewrites the tracked C and C++ sources in place.
 
 Valgrind, Clang with libFuzzer, `clang-format`, and `clang-tidy` are optional and may not be available on every platform. Compiler sanitizers require GCC or Clang support.
 
